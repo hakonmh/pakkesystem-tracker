@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Pakkesystem – feiltracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Kanban board: one list per station, each fault a card. Carrot-top green board, light lists, white cards,
+   carrot orange accent, signal red only for critical. Barlow. */
+:root{color-scheme:light dark;
+--board:light-dark(#1f4d3f,#0f2a22);--bar:rgba(0,0,0,.28);
+--list:light-dark(#eef0ed,#161a1d);--card:light-dark(#ffffff,#262b30);--ink:light-dark(#172b26,#e6e8e6);--mut:light-dark(#5c6b66,#9aa5a1);
+--line:light-dark(#dfe3df,#343a40);--hover:light-dark(#e2e6e2,#20262a);--or:#f26a1b;
+--red:light-dark(#c8102e,#ff6b7c);--redBg:light-dark(#fde7ea,#45161d);--ok:light-dark(#1f7a4a,#5fd08f);--okBg:light-dark(#dff3e7,#123524)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--board);color:var(--ink);font:15px/1.45 Barlow,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+input,textarea,select{font-size:16px}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+header{background:var(--bar);color:#fff;padding:10px max(2vw,12px);display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+h1{font:700 26px/1.05 "Barlow Condensed",Barlow,sans-serif;margin:0;white-space:nowrap}
+.stats{display:flex;gap:6px;flex-wrap:wrap}
+.pill{background:rgba(255,255,255,.16);border-radius:6px;padding:3px 10px;font-weight:600;white-space:nowrap}
+.pill b{font-size:17px;margin-right:3px}.pill.c b{color:#ffb3bc}
+.prog{width:110px;height:8px;background:rgba(255,255,255,.2);border-radius:4px;overflow:hidden;align-self:center}
+.prog i{display:block;height:100%;width:0;background:var(--or);transition:width .4s}
+.tools{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto;align-items:center}
+.hb{background:rgba(255,255,255,.16);border:0;color:#fff;border-radius:6px;min-height:40px;padding:0 12px;font-weight:600;cursor:pointer}
+.hb:hover{background:rgba(255,255,255,.26)}.hb[aria-pressed=true]{background:#fff;color:#172b26}
+.hb.cr[aria-pressed=true]{background:var(--red);color:#fff}
+.seg{display:flex;gap:2px}
+header input[type=search]{background:rgba(255,255,255,.16);border:0;color:#fff;border-radius:6px;min-height:40px;padding:0 12px;width:170px}
+header input::placeholder{color:rgba(255,255,255,.7)}
+.intro{color:#fff;padding:12px max(2vw,12px) 0;max-width:110ch}
+.intro .txt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.intro.open .txt{display:block;max-height:38vh;overflow:auto;padding-right:8px}
+.intro p{margin:0 0 8px}.intro ol{margin:0 0 8px;padding-left:22px}
+.intro .more{background:none;border:0;color:#fff;font-weight:700;text-decoration:underline;cursor:pointer;padding:4px 0;min-height:36px}
+.note{background:#fff3c4;color:#3d3000;padding:8px max(2vw,12px);font-weight:500}.note:empty{display:none}
+#board{flex:1;display:flex;align-items:flex-start;gap:12px;padding:12px max(2vw,12px) 24px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity}
+.list{flex:0 0 288px;max-height:100%;display:flex;flex-direction:column;background:var(--list);border-radius:12px;box-shadow:0 1px 1px rgba(0,0,0,.25);scroll-snap-align:start}
+.list.over{outline:3px dashed var(--or);outline-offset:-3px}
+.lh{padding:10px 12px 6px}
+.lt{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.lt h2{font:700 19px/1.15 "Barlow Condensed",Barlow,sans-serif;margin:0}
+.lt h2 button{all:unset;cursor:text;border-radius:4px}.lt h2 button:focus-visible{outline:3px solid var(--or)}
+.lt input{font:700 19px/1.15 "Barlow Condensed",Barlow,sans-serif;width:100%;border:0;border-radius:6px;padding:2px 6px;background:var(--card)}
+.lt span{font-size:13px;color:var(--mut);white-space:nowrap;font-weight:600}
+.cards{list-style:none;margin:0;padding:2px 8px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:6px}
+.card{background:var(--card);border-radius:8px;box-shadow:0 1px 1px rgba(9,30,66,.25);cursor:pointer;overflow:hidden}
+.card:hover{box-shadow:0 0 0 2px var(--or)}
+.card.dragging{opacity:.4}
+.cover{height:132px;background:var(--hover) center/cover no-repeat;display:block;width:100%}
+.cb{padding:8px 10px}
+.labels{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px}.labels:empty{display:none}
+.lab{font-size:12px;font-weight:700;padding:1px 8px;border-radius:4px;white-space:nowrap}
+.lab.c{background:var(--red);color:#fff}.lab.d{background:var(--okBg);color:var(--ok)}
+.ct{display:flex;gap:6px;align-items:flex-start}
+.tick{flex:none;width:22px;height:22px;margin-top:1px;border-radius:50%;border:2px solid var(--mut);background:none;padding:0;display:grid;place-items:center;cursor:pointer;position:relative}
+.tick::after{content:"";position:absolute;inset:-11px}
+.tick svg{width:13px;height:13px;opacity:0}
+.card.done .tick{background:var(--ok);border-color:var(--ok)}.card.done .tick svg{opacity:1}
+.tt{font-weight:500;overflow-wrap:anywhere}
+.card.done .tt{color:var(--mut);text-decoration:line-through}
+.meta{display:flex;gap:12px;color:var(--mut);font-size:13px;margin-top:6px}.meta:empty{display:none}
+.meta span{display:inline-flex;gap:4px;align-items:center}.meta svg{width:15px;height:15px}
+.addc{margin:6px 8px 8px;border:0;background:none;border-radius:8px;min-height:40px;text-align:left;padding:0 8px;color:var(--mut);font-weight:600;cursor:pointer}
+.addc:hover{background:var(--hover);color:var(--ink)}
+.comp{padding:6px 8px 10px;display:grid;gap:6px}
+.comp textarea,.comp input{width:100%;border:0;border-radius:8px;padding:8px 10px;background:var(--card);box-shadow:0 1px 1px rgba(9,30,66,.25);resize:none}
+.comp .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.btn{border:0;border-radius:6px;min-height:40px;padding:0 14px;font-weight:600;cursor:pointer;background:var(--hover)}
+.btn.pri{background:var(--or);color:#1a1208}.btn.dng{background:var(--redBg);color:var(--red)}
+.x{border:0;background:none;width:40px;height:40px;border-radius:6px;cursor:pointer;font-size:22px;line-height:1;color:var(--mut)}
+.x:hover{background:var(--hover)}
+.newlist{flex:0 0 288px;background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:12px;min-height:48px;text-align:left;padding:0 14px;font-weight:600;cursor:pointer}
+.newlist:hover{background:rgba(255,255,255,.28)}
+.rml{margin:0 8px 8px;border:0;background:none;color:var(--mut);text-decoration:underline;cursor:pointer;min-height:32px;text-align:left;font-size:13px}
+dialog{border:0;border-radius:12px;padding:0;background:var(--list);color:var(--ink);width:min(780px,96vw);max-height:92vh;box-shadow:0 12px 40px rgba(0,0,0,.45)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.dh{display:flex;gap:10px;align-items:flex-start;padding:16px 16px 4px}
+.dh textarea{flex:1;font:700 22px/1.2 "Barlow Condensed",Barlow,sans-serif;border:0;background:none;resize:none;padding:4px 6px;border-radius:6px}
+.dh textarea:focus{background:var(--card)}
+.din{font-size:14px;color:var(--mut);padding:0 22px 8px}
+.din select{border:0;background:var(--hover);border-radius:6px;padding:4px 8px;font-size:14px;font-weight:600}
+.dg{display:grid;grid-template-columns:minmax(0,1fr) 176px;gap:16px;padding:6px 16px 18px}
+.dg h3{font-size:14px;margin:12px 0 6px;font-weight:700}
+.dlabels{display:flex;gap:6px;flex-wrap:wrap}
+#dNote{width:100%;min-height:110px;border:0;border-radius:8px;padding:10px;background:var(--card);resize:vertical;box-shadow:inset 0 0 0 1px var(--line)}
+.gal{display:grid;gap:8px}
+.gi{position:relative}
+.gal img,.gal video{width:100%;max-height:420px;object-fit:contain;background:#000;border-radius:8px;display:block}
+.gal img{cursor:zoom-in}
+.gi .rm{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.65);color:#fff;border:0;border-radius:6px;min-height:34px;padding:0 10px;font-weight:600;cursor:pointer;font-size:13px}
+.dinfo{font-size:13px;color:var(--mut);margin-top:10px}
+.side{display:flex;flex-direction:column;gap:6px;padding-top:34px}
+.side .btn{text-align:left}
+.side .btn[aria-pressed=true]{background:var(--okBg);color:var(--ok)}
+.side .btn.crit[aria-pressed=true]{background:var(--redBg);color:var(--red)}
+.confirm{font-size:14px;display:grid;gap:6px;background:var(--redBg);padding:8px;border-radius:8px}
+#lb{background:transparent;box-shadow:none;width:auto;max-width:96vw}
+#lb img{max-width:96vw;max-height:90vh;display:block;border-radius:6px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#172b26;color:#fff;padding:6px 6px 6px 16px;border-radius:10px;display:none;align-items:center;gap:10px;z-index:9;max-width:calc(100vw - 24px)}
+#toast.on{display:flex}#toast button{background:none;color:#fff;border:0;text-decoration:underline;min-height:40px;padding:0 10px;font-weight:600;cursor:pointer}
+@media(max-width:600px){h1{font-size:22px}.tools{margin-left:0;width:100%}header input[type=search]{flex:1;width:auto}
+.list,.newlist{flex-basis:86vw}.dg{grid-template-columns:minmax(0,1fr)}.side{padding-top:0;flex-direction:row;flex-wrap:wrap}.side h3{width:100%}}
+@media(prefers-reduced-motion:reduce){.prog i{transition:none}}
+</style>
+</head>
+<body>
+<header>
+<h1>Pakkesystem – feiltracker</h1>
+<div class="stats">
+<span class="pill"><b id="sOpen">–</b>åpne</span>
+<span class="pill c"><b id="sCrit">–</b>kritiske</span>
+<span class="pill"><b id="sDone">–</b>løst</span>
+</div>
+<div class="prog" title="Andel løst"><i id="sBar"></i></div>
+<div class="tools">
+<div class="seg" role="group" aria-label="Vis">
+<button class="hb" data-f="open" aria-pressed="true">Åpne</button>
+<button class="hb" data-f="all" aria-pressed="false">Alle</button>
+<button class="hb" data-f="done" aria-pressed="false">Løst</button>
+</div>
+<button class="hb cr" id="onlyCrit" aria-pressed="false">Kun kritiske</button>
+<input type="search" id="q" placeholder="Søk i kort" aria-label="Søk i kort">
+</div>
+</header>
+
+<section class="intro" id="intro" aria-label="Bakgrunn">
+<div class="txt" id="introTxt">
+<p>Her er tilbakemelding på status ved pakkesystemet. Systemet fungerer i dag ikke på noen varegrupper, og feilene merket som kritiske må minimum være fikset før dere drar neste gang. Kort oppsummert:</p>
+<ol>
+<li>Systemet fungerer ikke på noen varegrupper. Tidligere fungerte begerpakkingen på redusert hastighet, men etter siste runde fungerer ikke det heller lenger.</li>
+<li>Alle delsystemene har små og store feil som til sammen skaper en evig brannslukking og en følelse av å spille whack-a-mole hele tiden.</li>
+<li>Det er ikke lagt til rette for å resette disse feilene på en enkel måte.
+<ol type="a">
+<li>Én feil fører ofte til flere følgefeil fordi systemet ikke kommuniserer feil godt nok mellom komponentene.</li>
+<li>Komponentene klarer ikke selv å oppdage feil godt nok.</li>
+<li>Å resette systemet til en tilstand der man kan trykke start igjen krever mange steg og løping mellom flere steder. Dette henger delvis sammen med punkt 3a, men skyldes også at verktøyene for disse operasjonene er mangelfulle.</li>
+</ol></li>
+</ol>
+<p>De mest kritiske feilene, som gjelder punkt 1, er merket som kritiske. Vi forventer at minimum disse blir fikset neste gang dere kommer, slik at i det minste noen varegrupper fungerer før dere drar. Inntrykket har vært at folk har reist hjem på et fast tidspunkt i stedet for å bli til ting som kunne vært fikset der og da, faktisk er fikset.</p>
+<p>Tavlen samler alle feil som ble avdekket i løpet av 3–4 timers pakking med pakkeroboten. Produsenten nektet å fortsette å pakke med roboten etter det for å rekke bestillingen. Tavlen oppdateres etter hvert som nye feil avdekkes, og alle med lenken kan legge til, endre og krysse av kort.</p>
+</div>
+<button class="more" id="more" aria-expanded="false" aria-controls="introTxt">Vis mer</button>
+</section>
+<div class="note" id="note">Laster saker …</div>
+<main id="board" aria-label="Tavle"></main>
+
+<dialog id="dlg" aria-label="Sak">
+<div class="dh"><textarea id="dT" rows="1" aria-label="Tittel"></textarea><button class="x" id="dClose" aria-label="Lukk">×</button></div>
+<div class="din">i listen <select id="dCat" aria-label="Flytt til liste"></select></div>
+<div class="dg">
+<div>
+<div class="dlabels" id="dLabels"></div>
+<h3>Beskrivelse</h3>
+<textarea id="dNote" placeholder="Legg til detaljer eller forslag …"></textarea>
+<h3 id="dMediaH">Vedlegg</h3>
+<div class="gal" id="dGal"></div>
+<div class="dinfo" id="dInfo"></div>
+</div>
+<div class="side">
+<h3 style="margin:0 0 2px">Handlinger</h3>
+<button class="btn" id="dDone" aria-pressed="false">Marker som løst</button>
+<button class="btn crit" id="dCrit" aria-pressed="false">Merk som kritisk</button>
+<button class="btn dng" id="dDel">Slett kort</button>
+<div class="confirm" id="dConf" hidden>Slette dette kortet?<div style="display:flex;gap:6px"><button class="btn dng" id="dDelYes">Slett</button><button class="btn" id="dDelNo">Avbryt</button></div></div>
+</div>
+</div>
+</dialog>
+<dialog id="lb"><img id="lbImg" alt=""></dialog>
+<div id="toast" role="status"><span id="toastT"></span><button id="undo">Angre</button></div>
+
+<script>
+{
+/* Shared storage: one JSON document at jsonblob.com. Empty BLOB = local test mode (localStorage, seeded from seed.json). */
+const BLOB="";
+const API="https://jsonblob.com/api/jsonBlob/"+BLOB;
+const LKEY="pakkesystem-local";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CHK='<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.6"><path d="M3 8.5l3.2 3L13 4.5"/></svg>';
+const I_NOTE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
+const I_CLIP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11l-8.5 8.5a5 5 0 01-7-7L13 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L14 7"/></svg>';
+const I_VID='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+
+let doc=null,items=[],lists=[],filter="open",onlyCrit=false,q="",open=null,composer=null,lastDel=null,toastTimer=0,dragId=null,pending=false,queue=Promise.resolve(),writing=0;
+const note=t=>{$("note").textContent=t||""};
+const byId=id=>items.find(i=>i.id===id);
+const media=it=>(Array.isArray(it.media)?it.media:[]).filter(m=>m&&typeof m.src==="string"&&/^media\/[\w.-]+$/.test(m.src));
+const fmt=ms=>ms?new Date(ms).toLocaleDateString("nb-NO",{day:"numeric",month:"short",year:"numeric"}):"";
+const newId=()=>"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+/* ---- storage ---- */
+async function fetchDoc(){
+  if(!BLOB){let d=null;try{d=JSON.parse(localStorage.getItem(LKEY))}catch(e){}
+    if(!d){d=await (await fetch("seed.json")).json();localStorage.setItem(LKEY,JSON.stringify(d))}return d}
+  const r=await fetch(API,{cache:"no-store",headers:{accept:"application/json"}});if(!r.ok)throw new Error(r.status);return r.json()}
+async function putDoc(d){
+  if(!BLOB){localStorage.setItem(LKEY,JSON.stringify(d));return}
+  const r=await fetch(API,{method:"PUT",headers:{"content-type":"application/json",accept:"application/json"},body:JSON.stringify(d)});if(!r.ok)throw new Error(r.status)}
+function apply(d){
+  if(!d||typeof d!=="object")return;doc=d;if(!d.issues||typeof d.issues!=="object")d.issues={};if(!Array.isArray(d.lists))d.lists=[];
+  items=Object.entries(d.issues).filter(([,x])=>x&&typeof x==="object").map(([id,x])=>({id,t:String(x.t||""),note:String(x.note||""),cat:String(x.cat||"Annet"),crit:!!x.crit,done:!!x.done,doneAt:Number(x.doneAt)||0,n:Number(x.n)||0,at:Number(x.at)||0,media:x.media}));
+  lists=[...new Set(d.lists.map(String).concat(items.map(i=>i.cat)))];
+  render()}
+/* change = function(issues, doc) mutating the document. Applied locally at once, then to the latest server copy. */
+function change(fn){
+  const local=JSON.parse(JSON.stringify(doc));fn(local.issues,local);apply(local);
+  queue=queue.then(async()=>{writing++;
+    try{const d=await fetchDoc();if(!d.issues)d.issues={};if(!Array.isArray(d.lists))d.lists=[];fn(d.issues,d);await putDoc(d);apply(d);note("")}
+    catch(e){note("Kunne ikke lagre endringen. Sjekk nettforbindelsen og prøv igjen.")}
+    finally{writing--}});
+  return queue}
+async function poll(){if(writing||document.hidden)return;try{apply(await fetchDoc());note("")}catch(e){note("Får ikke kontakt med lagringen. Viser sist lagrede versjon.")}}
+
+function visible(it){
+  if(filter==="open"&&it.done)return false;
+  if(filter==="done"&&!it.done)return false;
+  if(onlyCrit&&!it.crit)return false;
+  if(q&&!(it.t+" "+it.note+" "+it.cat).toLowerCase().includes(q))return false;
+  return true}
+
+function cardHtml(it){
+  const m=media(it),img=m.find(x=>x.kind!=="video"),vids=m.filter(x=>x.kind==="video").length;
+  const meta=(it.note?`<span title="Har beskrivelse">${I_NOTE}</span>`:"")+(vids?`<span>${I_VID}${vids} video</span>`:"")+(m.length?`<span>${I_CLIP}${m.length}</span>`:"");
+  return `<li class="card${it.done?" done":""}" data-id="${esc(it.id)}" draggable="true" tabindex="0" role="button" aria-label="${esc(it.t)}">
+${img?`<span class="cover" style="background-image:url('${esc(img.src)}')"></span>`:""}
+<div class="cb"><div class="labels">${it.crit?'<span class="lab c">Kritisk</span>':""}${it.done?'<span class="lab d">Løst</span>':""}</div>
+<div class="ct"><button class="tick" data-a="tick" aria-label="${it.done?"Marker som åpen":"Marker som løst"}">${CHK}</button><div class="tt">${esc(it.t)}</div></div>
+<div class="meta">${meta}</div></div></li>`}
+
+function render(){
+  const a=document.activeElement;
+  if(a&&a.closest&&(a.closest(".comp")||a.closest(".lt input"))){pending=true;return}
+  pending=false;
+  const op=items.filter(i=>!i.done).length,dn=items.length-op;
+  $("sOpen").textContent=doc?op:"–";$("sCrit").textContent=doc?items.filter(i=>!i.done&&i.crit).length:"–";
+  $("sDone").textContent=doc?`${dn}/${items.length}`:"–";$("sBar").style.width=items.length?dn/items.length*100+"%":"0";
+  if(!doc)return;
+  const sl=$("board").scrollLeft;
+  $("board").innerHTML=lists.map(c=>{
+    const all=items.filter(i=>i.cat===c),vis=all.filter(visible).sort((x,y)=>(x.done-y.done)||(y.crit-x.crit)||(x.n-y.n));
+    return `<section class="list" data-cat="${esc(c)}"><div class="lh">
+<div class="lt"><h2><button data-a="ren" title="Gi listen nytt navn">${esc(c)}</button></h2><span>${all.filter(i=>!i.done).length} åpne av ${all.length}</span></div></div>
+<ul class="cards">${vis.map(cardHtml).join("")}</ul>
+${composer===c?`<div class="comp"><textarea class="cT" rows="3" placeholder="Beskriv feilen …" aria-label="Ny sak"></textarea><div class="row"><button class="btn pri" data-a="addok">Legg til kort</button><label style="display:flex;gap:6px;align-items:center;font-weight:600;color:var(--red)"><input type="checkbox" class="cK" style="width:18px;height:18px;accent-color:var(--red)">Kritisk</label><button class="x" data-a="addx" aria-label="Avbryt">×</button></div></div>`
+ :`<button class="addc" data-a="add">+ Legg til et kort</button>`}
+${all.length?"":`<button class="rml" data-a="rml">Fjern tom liste</button>`}</section>`}).join("")
+   +`<button class="newlist" id="newList">+ Legg til en liste</button>`;
+  $("board").scrollLeft=sl;
+  if(composer){const t=$("board").querySelector(".cT");if(t)t.focus()}
+  if(open)fillDialog()}
+
+/* ---- card dialog ---- */
+function fillDialog(){
+  const it=byId(open);if(!it){$("dlg").close();return}
+  const a=document.activeElement;
+  if(a!==$("dT"))$("dT").value=it.t;
+  if(a!==$("dNote"))$("dNote").value=it.note;
+  $("dCat").innerHTML=lists.map(c=>`<option${c===it.cat?" selected":""}>${esc(c)}</option>`).join("");
+  $("dLabels").innerHTML=(it.crit?'<span class="lab c">Kritisk</span>':"")+(it.done?'<span class="lab d">Løst</span>':"");
+  $("dDone").setAttribute("aria-pressed",it.done);$("dDone").textContent=it.done?"Løst – gjenåpne":"Marker som løst";
+  $("dCrit").setAttribute("aria-pressed",it.crit);$("dCrit").textContent=it.crit?"Kritisk – fjern":"Merk som kritisk";
+  const m=media(it);$("dMediaH").hidden=!m.length;
+  const key=m.map(x=>x.src).join(",");
+  if($("dGal").dataset.key!==key){$("dGal").dataset.key=key;
+    $("dGal").innerHTML=m.map(x=>`<div class="gi">${x.kind==="video"?`<video src="${esc(x.src)}" controls preload="metadata" title="${esc(x.name)}"></video>`:`<img src="${esc(x.src)}" alt="${esc(x.name)}" data-zoom>`}<button class="rm" data-rm="${esc(x.src)}">Fjern</button></div>`).join("")}
+  $("dInfo").textContent=(it.at?"Opprettet "+fmt(it.at):"")+(it.done&&it.doneAt?" · Løst "+fmt(it.doneAt):"")}
+function openCard(id){open=id;$("dConf").hidden=true;$("dGal").dataset.key="";fillDialog();if(!$("dlg").open)$("dlg").showModal();autosize()}
+function autosize(){const t=$("dT");t.style.height="auto";t.style.height=t.scrollHeight+"px"}
+
+function toast(t,undo){$("toastT").textContent=t;$("undo").style.display=undo?"":"none";$("toast").classList.add("on");
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("on"),7000)}
+const upd=(id,data)=>change(is=>{if(is[id])Object.assign(is[id],data)});
+const toggleDone=it=>upd(it.id,{done:!it.done,doneAt:it.done?0:Date.now()});
+
+/* ---- board events ---- */
+$("board").addEventListener("click",e=>{
+  if(e.target.closest("#newList")){newListPrompt();return}
+  const b=e.target.closest("[data-a]"),card=e.target.closest(".card"),list=e.target.closest(".list");
+  if(!b){if(card)openCard(card.dataset.id);return}
+  const a=b.dataset.a;
+  if(a==="tick"){e.stopPropagation();const it=byId(card.dataset.id);if(it)toggleDone(it)}
+  else if(a==="add"){composer=list.dataset.cat;render()}
+  else if(a==="addx"){composer=null;document.activeElement.blur();render()}
+  else if(a==="rml"){const c=list.dataset.cat;change((is,d)=>{d.lists=d.lists.filter(x=>x!==c)})}
+  else if(a==="ren")renameList(list,b);
+  else if(a==="addok"){const ta=list.querySelector(".cT"),t=ta.value.trim(),k=list.querySelector(".cK").checked,cat=list.dataset.cat;
+    if(!t){ta.focus();return}
+    ta.value="";list.querySelector(".cK").checked=false;ta.focus();
+    const id=newId(),now=Date.now();change(is=>{is[id]={t,note:"",cat,crit:k,done:false,doneAt:0,n:now,at:now,media:[]}})}});
+$("board").addEventListener("keydown",e=>{
+  if(e.target.classList.contains("cT")){
+    if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();e.target.closest(".comp").querySelector("[data-a=addok]").click()}
+    if(e.key==="Escape"){composer=null;e.target.blur();render()}return}
+  const card=e.target.closest(".card");
+  if(card&&e.target===card&&(e.key==="Enter"||e.key===" ")){e.preventDefault();openCard(card.dataset.id)}});
+$("board").addEventListener("focusout",()=>setTimeout(()=>{const a=document.activeElement;if(pending&&!(a&&a.closest&&a.closest(".comp")))render()},0));
+function renameList(list,b){
+  const old=list.dataset.cat,inp=document.createElement("input");inp.value=old;inp.setAttribute("aria-label","Nytt navn på listen");
+  b.closest("h2").replaceWith(inp);inp.focus();inp.select();let gone=false;
+  const fin=ok=>{if(gone)return;gone=true;const v=inp.value.trim();inp.blur();
+    if(ok&&v&&v!==old&&!lists.includes(v)){if(composer===old)composer=v;
+      change((is,d)=>{d.lists=d.lists.map(x=>x===old?v:x);if(!d.lists.includes(v))d.lists.push(v);for(const k in is)if(is[k]&&is[k].cat===old)is[k].cat=v})}
+    else render()};
+  inp.addEventListener("keydown",e=>{if(e.key==="Enter")fin(true);if(e.key==="Escape")fin(false)});
+  inp.addEventListener("blur",()=>fin(true))}
+function newListPrompt(){
+  const btn=$("newList");if(!btn)return;
+  const box=document.createElement("div");box.className="list comp";box.style.padding="8px";
+  box.innerHTML='<input type="text" class="nl" placeholder="Navn på listen" aria-label="Navn på listen"><div class="row"><button class="btn pri" data-n="ok">Legg til liste</button><button class="x" data-n="x" aria-label="Avbryt">×</button></div>';
+  btn.replaceWith(box);const inp=box.querySelector(".nl");inp.focus();
+  const done=ok=>{const v=inp.value.trim();inp.blur();
+    if(ok&&v&&!lists.includes(v)){composer=v;change((is,d)=>{if(!d.lists.includes(v))d.lists.push(v)})}else render()};
+  box.addEventListener("click",e=>{const n=e.target.closest("[data-n]");if(n)done(n.dataset.n==="ok")});
+  inp.addEventListener("keydown",e=>{if(e.key==="Enter")done(true);if(e.key==="Escape")done(false)})}
+/* drag cards between lists (desktop) */
+$("board").addEventListener("dragstart",e=>{const c=e.target.closest&&e.target.closest(".card");if(!c)return;dragId=c.dataset.id;c.classList.add("dragging");e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",dragId)});
+$("board").addEventListener("dragend",()=>{dragId=null;for(const x of document.querySelectorAll(".dragging,.over"))x.classList.remove("dragging","over")});
+$("board").addEventListener("dragover",e=>{const l=e.target.closest(".list");if(!dragId||!l)return;e.preventDefault();for(const x of document.querySelectorAll(".over"))if(x!==l)x.classList.remove("over");l.classList.add("over")});
+$("board").addEventListener("drop",e=>{const l=e.target.closest(".list");if(!dragId||!l)return;e.preventDefault();const it=byId(dragId),cat=l.dataset.cat;if(it&&cat&&it.cat!==cat)upd(it.id,{cat})});
+
+/* ---- dialog events ---- */
+$("dClose").addEventListener("click",()=>$("dlg").close());
+$("dlg").addEventListener("close",()=>{open=null});
+$("dlg").addEventListener("click",e=>{
+  if(e.target===$("dlg")){$("dlg").close();return}
+  const z=e.target.closest("img[data-zoom]");if(z){$("lbImg").src=z.src;$("lbImg").alt=z.alt;$("lb").showModal();return}
+  const rm=e.target.closest("[data-rm]"),it=byId(open);
+  if(rm&&it){const src=rm.dataset.rm;change(is=>{if(is[it.id])is[it.id].media=(is[it.id].media||[]).filter(x=>x&&x.src!==src)});toast("Vedlegg fjernet fra kortet.")}});
+$("dT").addEventListener("input",autosize);
+$("dT").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}});
+$("dT").addEventListener("blur",()=>{const it=byId(open),v=$("dT").value.trim();if(it&&v&&v!==it.t)upd(it.id,{t:v});else if(it)$("dT").value=it.t});
+$("dNote").addEventListener("blur",()=>{const it=byId(open),v=$("dNote").value.trim();if(it&&v!==it.note)upd(it.id,{note:v})});
+$("dCat").addEventListener("change",()=>{const it=byId(open);if(it)upd(it.id,{cat:$("dCat").value})});
+$("dDone").addEventListener("click",()=>{const it=byId(open);if(it)toggleDone(it)});
+$("dCrit").addEventListener("click",()=>{const it=byId(open);if(it)upd(it.id,{crit:!it.crit})});
+$("dDel").addEventListener("click",()=>{$("dConf").hidden=false;$("dDelYes").focus()});
+$("dDelNo").addEventListener("click",()=>{$("dConf").hidden=true});
+$("dDelYes").addEventListener("click",()=>{
+  const id=open;if(!doc.issues[id])return;lastDel={id,data:JSON.parse(JSON.stringify(doc.issues[id]))};
+  $("dlg").close();change(is=>{delete is[id]});toast("Kort slettet.",true)});
+$("undo").addEventListener("click",()=>{if(!lastDel)return;const d=lastDel;lastDel=null;$("toast").classList.remove("on");change(is=>{is[d.id]=d.data})});
+$("lb").addEventListener("click",()=>$("lb").close());
+
+/* ---- header ---- */
+for(const b of document.querySelectorAll("[data-f]"))b.addEventListener("click",()=>{filter=b.dataset.f;for(const x of document.querySelectorAll("[data-f]"))x.setAttribute("aria-pressed",x===b);render()});
+$("onlyCrit").addEventListener("click",()=>{onlyCrit=!onlyCrit;$("onlyCrit").setAttribute("aria-pressed",onlyCrit);render()});
+$("q").addEventListener("input",()=>{q=$("q").value.trim().toLowerCase();render()});
+$("more").addEventListener("click",()=>{const o=$("intro").classList.toggle("open");$("more").textContent=o?"Vis mindre":"Vis mer";$("more").setAttribute("aria-expanded",o)});
+
+render();
+fetchDoc().then(d=>{apply(d);note("")}).catch(()=>note("Får ikke kontakt med lagringen. Prøv å laste siden på nytt."));
+setInterval(poll,8000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll()});
+}
+</script>
+</body>
+</html>
