@@ -213,11 +213,11 @@ function apply(d){
 function change(fn){
   const local=JSON.parse(JSON.stringify(doc));fn(local.issues,local);apply(local);
   queue=queue.then(async()=>{writing++;
-    try{const d=await fetchDoc();if(!d.issues)d.issues={};if(!Array.isArray(d.lists))d.lists=[];fn(d.issues,d);await putDoc(d);apply(d);note("")}
+    try{const d=await fetchDoc();if(!d.issues)d.issues={};if(!Array.isArray(d.lists))d.lists=[];fn(d.issues,d);await putDoc(d);apply(d);if(BLOB)note("")}
     catch(e){note("Kunne ikke lagre endringen. Sjekk nettforbindelsen og prøv igjen.")}
     finally{writing--}});
   return queue}
-async function poll(){if(writing||document.hidden)return;try{apply(await fetchDoc());note("")}catch(e){note("Får ikke kontakt med lagringen. Viser sist lagrede versjon.")}}
+async function poll(){if(writing||document.hidden)return;try{apply(await fetchDoc());note(BLOB?"":"Felles lagring er ikke satt opp ennå: endringer lagres bare i din egen nettleser og vises ikke for andre.")}catch(e){note("Får ikke kontakt med lagringen. Viser sist lagrede versjon.")}}
 
 function visible(it){
   if(filter==="open"&&it.done)return false;
@@ -356,7 +356,8 @@ $("q").addEventListener("input",()=>{q=$("q").value.trim().toLowerCase();render(
 $("more").addEventListener("click",()=>{const o=$("intro").classList.toggle("open");$("more").textContent=o?"Vis mindre":"Vis mer";$("more").setAttribute("aria-expanded",o)});
 
 render();
-fetchDoc().then(d=>{apply(d);note("")}).catch(()=>note("Får ikke kontakt med lagringen. Prøv å laste siden på nytt."));
+const localNote=BLOB?"":"Felles lagring er ikke satt opp ennå: endringer lagres bare i din egen nettleser og vises ikke for andre.";
+fetchDoc().then(d=>{apply(d);note(localNote)}).catch(()=>note("Får ikke kontakt med lagringen. Prøv å laste siden på nytt."));
 setInterval(poll,8000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll()});
 }
