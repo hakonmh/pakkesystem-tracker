@@ -108,6 +108,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 @media(max-width:600px){h1{font-size:22px}.tools{margin-left:0;width:100%}header input[type=search]{flex:1;width:auto}
 .list,.newlist{flex-basis:86vw}.dg{grid-template-columns:minmax(0,1fr)}.side{padding-top:0;flex-direction:row;flex-wrap:wrap}.side h3{width:100%}}
 .nsave{margin-top:6px}
+.ph{display:grid;place-items:center;min-height:120px;background:#000;color:#ccc;border-radius:8px;font-size:14px}
+#dStatus{font-size:13px;color:var(--mut);min-height:1em}
 @media(max-width:700px),(pointer:coarse){
 html,body{height:auto}body{display:block;overflow-x:hidden;overflow-y:auto}
 #board{overflow-y:visible;align-items:flex-start;padding-bottom:40px;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
@@ -175,6 +177,9 @@ dialog#dlg{position:fixed;top:var(--vvt,0px);left:0;margin:0;width:100vw;max-wid
 <h3 style="margin:0 0 2px">Handlinger</h3>
 <button class="btn" id="dDone" aria-pressed="false">Marker som løst</button>
 <button class="btn crit" id="dCrit" aria-pressed="false">Merk som kritisk</button>
+<button class="btn" id="dAtt">Legg ved bilde/video</button>
+<input type="file" id="fileIn" accept="image/*,video/*" multiple hidden>
+<div id="dStatus" role="status"></div>
 <button class="btn dng" id="dDel">Slett kort</button>
 <div class="confirm" id="dConf" hidden>Slette dette kortet?<div style="display:flex;gap:6px"><button class="btn dng" id="dDelYes">Slett</button><button class="btn" id="dDelNo">Avbryt</button></div></div>
 </div>
@@ -200,7 +205,10 @@ const I_VID='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z
 let focusComposer=false,doc=null,items=[],lists=[],filter="open",onlyCrit=false,q="",open=null,composer=null,lastDel=null,toastTimer=0,dragId=null,pending=false,queue=Promise.resolve(),writing=0;
 const note=t=>{$("note").textContent=t||""};
 const byId=id=>items.find(i=>i.id===id);
-const media=it=>(Array.isArray(it.media)?it.media:[]).filter(m=>m&&typeof m.src==="string"&&/^media\/[\w.-]+$/.test(m.src));
+const okId=x=>typeof x==="string"&&/^[a-z0-9]{20}$/.test(x);
+const media=it=>(Array.isArray(it.media)?it.media:[]).filter(m=>m&&((typeof m.src==="string"&&/^media\/[\w.-]+$/.test(m.src))||(Array.isArray(m.parts)&&m.parts.length&&m.parts.every(okId))));
+const mkey=m=>m.src||m.parts[0];
+const safeType=(t,v)=>typeof t==="string"&&/^(image|video)\/[\w.+-]+$/.test(t)?t:(v?"video/mp4":"image/jpeg");
 const fmt=ms=>ms?new Date(ms).toLocaleDateString("nb-NO",{day:"numeric",month:"short",year:"numeric"}):"";
 const newId=()=>"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
@@ -279,9 +287,10 @@ function fillDialog(){
   const m=media(it);$("dMediaH").hidden=!m.length;
   const key=m.map(x=>x.src).join(",");
   if($("dGal").dataset.key!==key){$("dGal").dataset.key=key;
-    $("dGal").innerHTML=m.map(x=>`<div class="gi">${x.kind==="video"?`<video src="${esc(x.src)}" controls preload="metadata" title="${esc(x.name)}"></video>`:`<img src="${esc(x.src)}" alt="${esc(x.name)}" data-zoom>`}<button class="rm" data-rm="${esc(x.src)}">Fjern</button></div>`).join("")}
+    $("dGal").innerHTML=m.map(x=>`<div class="gi" data-k="${esc(mkey(x))}">${x.src?(x.kind==="video"?`<video src="${esc(x.src)}" controls preload="metadata" playsinline title="${esc(x.name)}"></video>`:`<img src="${esc(x.src)}" alt="${esc(x.name)}" data-zoom>`):`<div class="ph">Laster ${x.kind==="video"?"video":"bilde"} …</div>`}<button class="rm" data-rm="${esc(mkey(x))}">Fjern</button></div>`).join("");
+    for(const x of m)if(x.parts)showParts(x)}
   $("dInfo").textContent=(it.at?"Opprettet "+fmt(it.at):"")+(it.done&&it.doneAt?" · Løst "+fmt(it.doneAt):"")}
-function openCard(id){open=id;$("dConf").hidden=true;$("dGal").dataset.key="";fillDialog();if(!$("dlg").open)$("dlg").showModal();autosize()}
+function openCard(id){open=id;$("dConf").hidden=true;$("dStatus").textContent="";$("dGal").dataset.key="";fillDialog();if(!$("dlg").open)$("dlg").showModal();autosize()}
 function autosize(){const t=$("dT");t.style.height="auto";t.style.height=t.scrollHeight+"px"}
 
 function toast(t,undo){$("toastT").textContent=t;$("undo").style.display=undo?"":"none";$("toast").classList.add("on");
@@ -342,7 +351,9 @@ $("dlg").addEventListener("click",e=>{
   if(e.target===$("dlg")){$("dlg").close();return}
   const z=e.target.closest("img[data-zoom]");if(z){$("lbImg").src=z.src;$("lbImg").alt=z.alt;$("lb").showModal();return}
   const rm=e.target.closest("[data-rm]"),it=byId(open);
-  if(rm&&it){const src=rm.dataset.rm;change(is=>{if(is[it.id])is[it.id].media=(is[it.id].media||[]).filter(x=>x&&x.src!==src)});toast("Vedlegg fjernet fra kortet.")}});
+  if(rm&&it){const k=rm.dataset.rm,gone=media(it).find(x=>mkey(x)===k);
+    change(is=>{if(is[it.id])is[it.id].media=(is[it.id].media||[]).filter(x=>!(x&&(x.src===k||(Array.isArray(x.parts)&&x.parts[0]===k))))});
+    if(gone&&gone.parts)release(gone.parts);say("Vedlegg fjernet.")}});
 $("dT").addEventListener("input",autosize);
 $("dT").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}});
 $("dT").addEventListener("blur",()=>{const it=byId(open),v=$("dT").value.trim();if(it&&v&&v!==it.t)upd(it.id,{t:v});else if(it)$("dT").value=it.t});
@@ -367,6 +378,51 @@ $("more").addEventListener("click",()=>{const o=$("intro").classList.toggle("ope
 render();
 const localNote=BLOB?"":"Felles lagring er ikke satt opp ennå: endringer lagres bare i din egen nettleser og vises ikke for andre.";
 fetchDoc().then(d=>{apply(d);note(localNote)}).catch(()=>note("Får ikke kontakt med lagringen. Prøv å laste siden på nytt."));
+/* ---- photos and videos: stored as base64 pieces in pre-made npoint documents listed in doc.pool ---- */
+const PART="https://api.npoint.io/",CHUNK=6*1024*1024,MAXV=100*1024*1024,cache=new Map();
+function say(t){if($("dlg").open)$("dStatus").textContent=t;else toast(t)}
+function claim(k){let got=[];queue=queue.then(async()=>{writing++;
+  try{const d=await fetchDoc();const pool=(Array.isArray(d.pool)?d.pool:[]).filter(okId);if(pool.length>=k){got=pool.slice(0,k);d.pool=pool.slice(k);await putDoc(d);apply(d)}}
+  catch(e){got=[]}finally{writing--}});
+  return queue.then(()=>got)}
+function release(ids){ids=ids.filter(okId);for(const id of ids){cache.delete(id);fetch(PART+id,{method:"POST",headers:{"content-type":"application/json"},body:"{}"}).catch(()=>{})}
+  change((is,d)=>{d.pool=(Array.isArray(d.pool)?d.pool:[]).concat(ids.filter(id=>!(d.pool||[]).includes(id)))})}
+const toB64=b=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(",")[1]||"");fr.onerror=rej;fr.readAsDataURL(b)});
+async function shrink(file){
+  try{const bmp=await createImageBitmap(file,{imageOrientation:"from-image"});const sc=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+    const c=document.createElement("canvas");c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+    const b=await new Promise(r=>c.toBlob(r,"image/jpeg",0.82));return b&&b.size<file.size?b:file}catch(e){return file}}
+async function uploadFile(cardId,file){
+  const isVid=(file.type||"").startsWith("video");
+  if(!isVid&&!(file.type||"").startsWith("image")){say("Bare bilder og video kan legges ved.");return}
+  say("Forbereder "+(file.name||"fil")+" …");
+  const blob=isVid?file:await shrink(file);
+  if(blob.size>MAXV){say("Videoen er for stor (maks 100 MB). Prøv et kortere klipp.");return}
+  const n=Math.max(1,Math.ceil(blob.size/CHUNK)),ids=await claim(n);
+  if(ids.length<n){say("Lagringsplassen er full. Fjern noen vedlegg og prøv igjen.");return}
+  const type=safeType(blob.type||file.type,isVid);
+  try{for(let i=0;i<n;i++){say("Laster opp "+(file.name||"fil")+" … "+Math.round(i/n*100)+" %");
+      const d=await toB64(blob.slice(i*CHUNK,(i+1)*CHUNK));
+      const r=await fetch(PART+ids[i],{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type,i,n,d})});if(!r.ok)throw new Error(r.status)}
+    const entry={kind:isVid?"video":"img",name:String(file.name||"").slice(0,80),type,parts:ids,size:blob.size};
+    await change(is=>{if(is[cardId])is[cardId].media=(Array.isArray(is[cardId].media)?is[cardId].media:[]).concat(entry)});
+    say("Vedlegg lagt til.")}
+  catch(e){release(ids);say("Opplastingen feilet. Sjekk nettforbindelsen og prøv igjen.")}}
+function loadParts(m){const k=mkey(m);
+  if(!cache.has(k))cache.set(k,(async()=>{const bl=[];
+    for(const id of m.parts){const r=await fetch(PART+id);if(!r.ok)throw new Error(r.status);const j=await r.json();if(!j||typeof j.d!=="string")throw new Error("tom");
+      bl.push(await (await fetch("data:application/octet-stream;base64,"+j.d)).blob())}
+    return URL.createObjectURL(new Blob(bl,{type:safeType(m.type,m.kind==="video")}))})().catch(e=>{cache.delete(k);throw e}));
+  return cache.get(k)}
+function showParts(m){const k=mkey(m);
+  loadParts(m).then(url=>{const box=[...$("dGal").querySelectorAll(".gi")].find(g=>g.dataset.k===k);const ph=box&&box.querySelector(".ph");if(!ph)return;
+    const el=document.createElement(m.kind==="video"?"video":"img");el.src=url;
+    if(m.kind==="video"){el.controls=true;el.preload="metadata";el.setAttribute("playsinline","")}else{el.alt=m.name||"";el.dataset.zoom=""}
+    ph.replaceWith(el)}).catch(()=>{const box=[...$("dGal").querySelectorAll(".gi")].find(g=>g.dataset.k===k);const ph=box&&box.querySelector(".ph");if(ph)ph.textContent="Kunne ikke laste vedlegget."})}
+$("dAtt").addEventListener("click",()=>{$("fileIn").value="";$("fileIn").click()});
+$("fileIn").addEventListener("change",async()=>{const id=open,files=[...$("fileIn").files];$("dAtt").disabled=true;
+  try{for(const f of files)await uploadFile(id,f)}finally{$("dAtt").disabled=false}});
+
 /* keep the focused field and its buttons above the on-screen keyboard */
 function keepVisible(el){const box=el.closest(".comp")||el.closest(".dsec")||el;setTimeout(()=>box.scrollIntoView({block:"end",behavior:"smooth"}),250)}
 const vv=window.visualViewport;
