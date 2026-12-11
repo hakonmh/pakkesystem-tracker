@@ -54,7 +54,6 @@ header input::placeholder{color:rgba(255,255,255,.7)}
 .card{background:var(--card);border-radius:8px;box-shadow:0 1px 1px rgba(9,30,66,.25);cursor:pointer;overflow:hidden}
 .card:hover{box-shadow:0 0 0 2px var(--or)}
 .card.dragging{opacity:.4}
-.cover{height:132px;background:var(--hover) center/cover no-repeat;display:block;width:100%}
 .cb{padding:8px 10px}
 .labels{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px}.labels:empty{display:none}
 .lab{font-size:12px;font-weight:700;padding:1px 8px;border-radius:4px;white-space:nowrap}
@@ -237,10 +236,9 @@ function visible(it){
   return true}
 
 function cardHtml(it){
-  const m=media(it),img=m.find(x=>x.kind!=="video"),vids=m.filter(x=>x.kind==="video").length;
-  const meta=(it.note?`<span title="Har beskrivelse">${I_NOTE}</span>`:"")+(vids?`<span>${I_VID}${vids} video</span>`:"")+(m.length?`<span>${I_CLIP}${m.length}</span>`:"");
+  const m=media(it),imgs=m.filter(x=>x.kind!=="video").length,vids=m.filter(x=>x.kind==="video").length;
+  const meta=(it.note?`<span title="Har beskrivelse">${I_NOTE}</span>`:"")+(imgs?`<span title="Bilder">${I_CLIP}${imgs} ${imgs===1?"bilde":"bilder"}</span>`:"")+(vids?`<span title="Video">${I_VID}${vids} video</span>`:"");
   return `<li class="card${it.done?" done":""}" data-id="${esc(it.id)}" draggable="${!TOUCH}" tabindex="0" role="button" aria-label="${esc(it.t)}">
-${img?`<span class="cover" style="background-image:url('${esc(img.src)}')"></span>`:""}
 <div class="cb"><div class="labels">${it.crit?'<span class="lab c">Kritisk</span>':""}${it.done?'<span class="lab d">Løst</span>':""}</div>
 <div class="ct"><button class="tick" data-a="tick" aria-label="${it.done?"Marker som åpen":"Marker som løst"}">${CHK}</button><div class="tt">${esc(it.t)}</div></div>
 <div class="meta">${meta}</div></div></li>`}
