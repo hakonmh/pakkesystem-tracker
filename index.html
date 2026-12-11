@@ -207,7 +207,8 @@ const note=t=>{$("note").textContent=t||""};
 const byId=id=>items.find(i=>i.id===id);
 const okId=x=>typeof x==="string"&&/^[a-z0-9]{20}$/.test(x);
 const media=it=>(Array.isArray(it.media)?it.media:[]).filter(m=>m&&((typeof m.src==="string"&&/^media\/[\w.-]+$/.test(m.src))||(Array.isArray(m.parts)&&m.parts.length&&m.parts.every(okId))));
-const mkey=m=>m.src||(typeof m.uid==="string"&&/^[\w-]{6,40}$/.test(m.uid)?m.uid:m.parts.join("."));
+const st=m=>Math.max(0,Math.floor(Number(m.start)||0));
+const mkey=m=>m.src?m.src+(st(m)?"#"+st(m):""):(typeof m.uid==="string"&&/^[\w-]{6,40}$/.test(m.uid)?m.uid:m.parts.join("."));
 const safeType=(t,v)=>typeof t==="string"&&/^(image|video)\/[\w.+-]+$/.test(t)?t:(v?"video/mp4":"image/jpeg");
 const fmt=ms=>ms?new Date(ms).toLocaleDateString("nb-NO",{day:"numeric",month:"short",year:"numeric"}):"";
 const newId=()=>"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -306,8 +307,10 @@ function fillDialog(){
   const m=media(it);$("dMediaH").hidden=!m.length;
   const key=m.map(mkey).join(",");
   if($("dGal").dataset.key!==key){$("dGal").dataset.key=key;
-    $("dGal").innerHTML=m.map(x=>`<div class="gi" data-k="${esc(mkey(x))}">${x.src?(x.kind==="video"?`<video src="${esc(x.src)}" controls preload="metadata" playsinline title="${esc(x.name)}"></video>`:`<img src="${esc(x.src)}" alt="${esc(x.name)}" data-zoom>`):`<div class="ph">Laster ${x.kind==="video"?"video":"bilde"} …</div>`}<button class="rm" data-rm="${esc(mkey(x))}">Fjern</button></div>`).join("");
-    for(const x of m)if(x.parts)showParts(x)}
+    $("dGal").innerHTML=m.map(x=>`<div class="gi" data-k="${esc(mkey(x))}">${x.src?(x.kind==="video"?`<video src="${esc(x.src)}${st(x)?"#t="+st(x):""}" data-start="${st(x)}" controls preload="metadata" playsinline title="${esc(x.name)}"></video>`:`<img src="${esc(x.src)}" alt="${esc(x.name)}" data-zoom>`):`<div class="ph">Laster ${x.kind==="video"?"video":"bilde"} …</div>`}<button class="rm" data-rm="${esc(mkey(x))}">Fjern</button></div>`).join("");
+    for(const x of m)if(x.parts)showParts(x);
+    for(const v of $("dGal").querySelectorAll("video[data-start]")){const s0=+v.dataset.start;if(!s0)continue;
+      const clamp=()=>{if(v.currentTime<s0-0.25)v.currentTime=s0};v.addEventListener("loadedmetadata",clamp);v.addEventListener("seeking",clamp);v.addEventListener("play",clamp);v.addEventListener("ended",()=>{v.currentTime=s0})}}
   $("dInfo").textContent=(it.at?"Opprettet "+fmt(it.at):"")+(it.done&&it.doneAt?" · Løst "+fmt(it.doneAt):"")}
 function openCard(id){if(!byId(id)){toast("Kortet finnes ikke lenger.");render();return}open=id;$("dlg").scrollTop=0;$("dConf").hidden=true;$("dGal").dataset.key="\u0000";$("dGal").innerHTML="";showStatus();fillDialog();if(!$("dlg").open)$("dlg").showModal();autosize()}
 function autosize(){const t=$("dT");t.style.height="auto";t.style.height=t.scrollHeight+"px"}
@@ -376,7 +379,7 @@ $("dlg").addEventListener("click",e=>{
   const rm=e.target.closest("[data-rm]"),it=byId(open);
   if(rm&&it){const k=rm.dataset.rm,gone=media(it).find(x=>mkey(x)===k);
     if(!rm.classList.contains("sure")){rm.classList.add("sure");rm.textContent="Trykk igjen for å fjerne";setTimeout(()=>{if(rm.isConnected){rm.classList.remove("sure");rm.textContent="Fjern"}},4000);return}
-    change(is=>{if(is[it.id])is[it.id].media=(Array.isArray(is[it.id].media)?is[it.id].media:[]).filter(x=>!(x&&(x.src===k||x.uid===k||(Array.isArray(x.parts)&&x.parts.join(".")===k))))})
+    change(is=>{if(is[it.id])is[it.id].media=(Array.isArray(is[it.id].media)?is[it.id].media:[]).filter(x=>!(x&&((x.src&&mkey(x)===k)||x.uid===k||(Array.isArray(x.parts)&&x.parts.join(".")===k))))})
     .then(ok=>{if(!ok)return;if(gone&&gone.parts)release(gone.parts);say("Vedlegg fjernet.",it.id)})}});
 $("dT").addEventListener("input",autosize);
 $("dT").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}});
