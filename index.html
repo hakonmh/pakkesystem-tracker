@@ -285,7 +285,7 @@ function fillDialog(){
   $("dDone").setAttribute("aria-pressed",it.done);$("dDone").textContent=it.done?"Løst – gjenåpne":"Marker som løst";
   $("dCrit").setAttribute("aria-pressed",it.crit);$("dCrit").textContent=it.crit?"Kritisk – fjern":"Merk som kritisk";
   const m=media(it);$("dMediaH").hidden=!m.length;
-  const key=m.map(x=>x.src).join(",");
+  const key=m.map(mkey).join(",");
   if($("dGal").dataset.key!==key){$("dGal").dataset.key=key;
     $("dGal").innerHTML=m.map(x=>`<div class="gi" data-k="${esc(mkey(x))}">${x.src?(x.kind==="video"?`<video src="${esc(x.src)}" controls preload="metadata" playsinline title="${esc(x.name)}"></video>`:`<img src="${esc(x.src)}" alt="${esc(x.name)}" data-zoom>`):`<div class="ph">Laster ${x.kind==="video"?"video":"bilde"} …</div>`}<button class="rm" data-rm="${esc(mkey(x))}">Fjern</button></div>`).join("");
     for(const x of m)if(x.parts)showParts(x)}
