@@ -36,7 +36,7 @@ h1{font:700 26px/1.05 "Barlow Condensed",Barlow,sans-serif;margin:0;white-space:
 header input[type=search]{background:rgba(255,255,255,.16);border:0;color:#fff;border-radius:6px;min-height:40px;padding:0 12px;width:170px}
 header input::placeholder{color:rgba(255,255,255,.7)}
 .intro{color:#fff;padding:12px max(2vw,12px) 0;max-width:110ch}
-.intro .txt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.intro .txt{max-height:4.35em;overflow:hidden}
 .intro.open .txt{display:block;max-height:38vh;overflow:auto;padding-right:8px}
 .intro p{margin:0 0 8px}.intro ol{margin:0 0 8px;padding-left:22px}
 .intro .more{background:none;border:0;color:#fff;font-weight:700;text-decoration:underline;cursor:pointer;padding:4px 0;min-height:36px}
@@ -94,7 +94,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .gi{position:relative}
 .gal img,.gal video{width:100%;max-height:420px;object-fit:contain;background:#000;border-radius:8px;display:block}
 .gal img{cursor:zoom-in}
-.gi .rm{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.65);color:#fff;border:0;border-radius:6px;min-height:34px;padding:0 10px;font-weight:600;cursor:pointer;font-size:13px}
+.gi .rm.sure{background:var(--red)}.gi .rm{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.65);color:#fff;border:0;border-radius:6px;min-height:34px;padding:0 10px;font-weight:600;cursor:pointer;font-size:13px}
 .dinfo{font-size:13px;color:var(--mut);margin-top:10px}
 .side{display:flex;flex-direction:column;gap:6px;padding-top:34px}
 .side .btn{text-align:left}
@@ -109,7 +109,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .list,.newlist{flex-basis:86vw}.dg{grid-template-columns:minmax(0,1fr)}.side{padding-top:0;flex-direction:row;flex-wrap:wrap}.side h3{width:100%}}
 .nsave{margin-top:6px}
 .ph{display:grid;place-items:center;min-height:120px;background:#000;color:#ccc;border-radius:8px;font-size:14px}
-#dStatus{font-size:13px;color:var(--mut);min-height:1em}
+#dStatus{font-size:14px;font-weight:600;color:var(--ink);min-height:1em;flex-basis:100%}#dStatus.err{color:var(--red)}
 @media(max-width:700px),(pointer:coarse){
 html,body{height:auto}body{display:block;overflow-x:hidden;overflow-y:auto}
 #board{overflow-y:visible;align-items:flex-start;padding-bottom:40px;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
@@ -161,7 +161,7 @@ dialog#dlg{position:fixed;top:var(--vvt,0px);left:0;margin:0;width:100vw;max-wid
 <main id="board" aria-label="Tavle"></main>
 
 <dialog id="dlg" aria-label="Sak">
-<div class="dh"><textarea id="dT" rows="1" aria-label="Tittel"></textarea><button class="x" id="dClose" aria-label="Lukk">×</button></div>
+<div class="dh"><textarea id="dT" rows="1" aria-label="Tittel"></textarea><button class="x" id="dClose" aria-label="Lukk" autofocus>×</button></div>
 <div class="din">i listen <select id="dCat" aria-label="Flytt til liste"></select></div>
 <div class="dg">
 <div>
@@ -202,12 +202,12 @@ const I_NOTE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const I_CLIP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11l-8.5 8.5a5 5 0 01-7-7L13 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L14 7"/></svg>';
 const I_VID='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
 
-let focusComposer=false,doc=null,items=[],lists=[],filter="open",onlyCrit=false,q="",open=null,composer=null,lastDel=null,toastTimer=0,dragId=null,pending=false,queue=Promise.resolve(),writing=0;
+let composerText="",composerCrit=false,focusComposer=false,doc=null,items=[],lists=[],filter="open",onlyCrit=false,q="",open=null,composer=null,lastDel=null,toastTimer=0,dragId=null,pending=false,queue=Promise.resolve(),writing=0;
 const note=t=>{$("note").textContent=t||""};
 const byId=id=>items.find(i=>i.id===id);
 const okId=x=>typeof x==="string"&&/^[a-z0-9]{20}$/.test(x);
 const media=it=>(Array.isArray(it.media)?it.media:[]).filter(m=>m&&((typeof m.src==="string"&&/^media\/[\w.-]+$/.test(m.src))||(Array.isArray(m.parts)&&m.parts.length&&m.parts.every(okId))));
-const mkey=m=>m.src||m.parts[0];
+const mkey=m=>m.src||(typeof m.uid==="string"&&/^[\w-]{6,40}$/.test(m.uid)?m.uid:m.parts.join("."));
 const safeType=(t,v)=>typeof t==="string"&&/^(image|video)\/[\w.+-]+$/.test(t)?t:(v?"video/mp4":"image/jpeg");
 const fmt=ms=>ms?new Date(ms).toLocaleDateString("nb-NO",{day:"numeric",month:"short",year:"numeric"}):"";
 const newId=()=>"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -227,14 +227,26 @@ function apply(d){
   lists=[...new Set(d.lists.map(String).concat(items.map(i=>i.cat)))];
   render()}
 /* change = function(issues, doc) mutating the document. Applied locally at once, then to the latest server copy. */
+let rev=0;const pendings=[];
+const clone=x=>JSON.parse(JSON.stringify(x));
+const valid=d=>d&&typeof d==="object"&&!Array.isArray(d)&&d.issues&&typeof d.issues==="object"&&!Array.isArray(d.issues);
+/* show server data with this client's not-yet-saved changes replayed on top (all change fns are idempotent) */
+function applyServer(d){if(!valid(d))return;const c=clone(d);if(!Array.isArray(c.lists))c.lists=[];for(const p of pendings)p(c.issues,c);apply(c)}
+async function fetchValid(){const d=await fetchDoc();if(!valid(d))throw new Error("ugyldig");if(!Array.isArray(d.lists))d.lists=[];return d}
 function change(fn){
-  const local=JSON.parse(JSON.stringify(doc));fn(local.issues,local);apply(local);
+  if(!doc)return Promise.resolve(false);rev++;pendings.push(fn);
+  const local=clone(doc);fn(local.issues,local);apply(local);
+  let ok=false;
   queue=queue.then(async()=>{writing++;
-    try{const d=await fetchDoc();if(!d.issues)d.issues={};if(!Array.isArray(d.lists))d.lists=[];fn(d.issues,d);await putDoc(d);apply(d);if(BLOB)note("")}
-    catch(e){note("Kunne ikke lagre endringen. Sjekk nettforbindelsen og prøv igjen.")}
+    try{const d=await fetchValid();fn(d.issues,d);await putDoc(d);
+      /* another phone may have saved at the same moment and overwritten this write: check once and redo */
+      await new Promise(r=>setTimeout(r,1200));const chk=await fetchValid(),want=clone(chk);fn(want.issues,want);
+      if(JSON.stringify(want)!==JSON.stringify(chk))await putDoc(want);
+      pendings.splice(pendings.indexOf(fn),1);applyServer(want);ok=true;if(BLOB)note("")}
+    catch(e){const i=pendings.indexOf(fn);if(i>=0)pendings.splice(i,1);const m="Kunne ikke lagre endringen. Sjekk nettforbindelsen og prøv igjen.";note(m);if($("dlg").open){$("dStatus").textContent=m;$("dStatus").classList.add("err")}}
     finally{writing--}});
-  return queue}
-async function poll(){if(writing||document.hidden)return;try{apply(await fetchDoc());note(BLOB?"":"Felles lagring er ikke satt opp ennå: endringer lagres bare i din egen nettleser og vises ikke for andre.")}catch(e){note("Får ikke kontakt med lagringen. Viser sist lagrede versjon.")}}
+  return queue.then(()=>ok)}
+async function poll(){if(writing||document.hidden)return;const r0=rev;try{const d=await fetchValid();if(writing||rev!==r0)return;applyServer(d);note(BLOB?"":"Felles lagring er ikke satt opp ennå: endringer lagres bare i din egen nettleser og vises ikke for andre.")}catch(e){note("Får ikke kontakt med lagringen. Viser sist lagrede versjon.")}}
 
 function visible(it){
   if(filter==="open"&&it.done)return false;
@@ -246,28 +258,35 @@ function visible(it){
 function cardHtml(it){
   const m=media(it),imgs=m.filter(x=>x.kind!=="video").length,vids=m.filter(x=>x.kind==="video").length;
   const meta=(it.note?`<span title="Har beskrivelse">${I_NOTE}</span>`:"")+(imgs?`<span title="Bilder">${I_CLIP}${imgs} ${imgs===1?"bilde":"bilder"}</span>`:"")+(vids?`<span title="Video">${I_VID}${vids} video</span>`:"");
-  return `<li class="card${it.done?" done":""}" data-id="${esc(it.id)}" draggable="${!TOUCH}" tabindex="0" role="button" aria-label="${esc(it.t)}">
+  return `<li class="card${it.done?" done":""}" data-id="${esc(it.id)}" draggable="${!TOUCH}" tabindex="0">
 <div class="cb"><div class="labels">${it.crit?'<span class="lab c">Kritisk</span>':""}${it.done?'<span class="lab d">Løst</span>':""}</div>
 <div class="ct"><button class="tick" data-a="tick" aria-label="${it.done?"Marker som åpen":"Marker som løst"}">${CHK}</button><div class="tt">${esc(it.t)}</div></div>
 <div class="meta">${meta}</div></div></li>`}
 
+function listHtml(c){
+  const all=items.filter(i=>i.cat===c),vis=all.filter(visible).sort((x,y)=>(x.done-y.done)||(y.crit-x.crit)||(x.n-y.n));
+  return {all,vis,html:`<section class="list" data-cat="${esc(c)}"><div class="lh">
+<div class="lt"><h2><button data-a="ren" title="Gi listen nytt navn">${esc(c)}</button></h2><span>${all.filter(i=>!i.done).length} åpne av ${all.length}</span></div></div>
+<ul class="cards">${vis.map(cardHtml).join("")}</ul>
+${composer===c?`<div class="comp"><textarea class="cT" rows="3" placeholder="Beskriv feilen …" aria-label="Ny sak">${esc(composerText)}</textarea><div class="row"><button class="btn pri" data-a="addok">Legg til kort</button><label style="display:flex;gap:6px;align-items:center;font-weight:600;color:var(--red)"><input type="checkbox" class="cK" style="width:18px;height:18px;accent-color:var(--red)"${composerCrit?" checked":""}>Kritisk</label><button class="x" data-a="addx" aria-label="Avbryt">×</button></div></div>`
+ :`<button class="addc" data-a="add">+ Legg til et kort</button>`}
+${all.length?"":`<button class="rml" data-a="rml">Fjern tom liste</button>`}</section>`}}
 function render(){
   const a=document.activeElement;
-  if(a&&a.closest&&(a.closest(".comp")||a.closest(".lt input"))){pending=true;return}
+  if(a&&a.closest&&(a.closest(".lt input")||a.closest(".newbox"))){pending=true;return}
   pending=false;
   const op=items.filter(i=>!i.done).length,dn=items.length-op;
   $("sOpen").textContent=doc?op:"–";$("sCrit").textContent=doc?items.filter(i=>!i.done&&i.crit).length:"–";
   $("sDone").textContent=doc?`${dn}/${items.length}`:"–";$("sBar").style.width=items.length?dn/items.length*100+"%":"0";
   if(!doc)return;
+  const fsec=a&&a.closest&&a.closest(".comp")&&a.closest(".list[data-cat]"),secs=[...document.querySelectorAll("#board .list[data-cat]")];
+  if(fsec&&secs.length===lists.length&&secs.every((x,i)=>x.dataset.cat===lists[i])){
+    for(const sec of secs){const L=listHtml(sec.dataset.cat);
+      if(sec===fsec){sec.querySelector(".cards").innerHTML=L.vis.map(cardHtml).join("");sec.querySelector(".lt span").textContent=L.all.filter(i=>!i.done).length+" åpne av "+L.all.length}
+      else sec.outerHTML=L.html}
+    if(open)fillDialog();return}
   const sl=$("board").scrollLeft,tops={};for(const l of document.querySelectorAll(".list[data-cat]")){const c=l.querySelector(".cards");if(c)tops[l.dataset.cat]=c.scrollTop}
-  $("board").innerHTML=lists.map(c=>{
-    const all=items.filter(i=>i.cat===c),vis=all.filter(visible).sort((x,y)=>(x.done-y.done)||(y.crit-x.crit)||(x.n-y.n));
-    return `<section class="list" data-cat="${esc(c)}"><div class="lh">
-<div class="lt"><h2><button data-a="ren" title="Gi listen nytt navn">${esc(c)}</button></h2><span>${all.filter(i=>!i.done).length} åpne av ${all.length}</span></div></div>
-<ul class="cards">${vis.map(cardHtml).join("")}</ul>
-${composer===c?`<div class="comp"><textarea class="cT" rows="3" placeholder="Beskriv feilen …" aria-label="Ny sak"></textarea><div class="row"><button class="btn pri" data-a="addok">Legg til kort</button><label style="display:flex;gap:6px;align-items:center;font-weight:600;color:var(--red)"><input type="checkbox" class="cK" style="width:18px;height:18px;accent-color:var(--red)">Kritisk</label><button class="x" data-a="addx" aria-label="Avbryt">×</button></div></div>`
- :`<button class="addc" data-a="add">+ Legg til et kort</button>`}
-${all.length?"":`<button class="rml" data-a="rml">Fjern tom liste</button>`}</section>`}).join("")
+  $("board").innerHTML=lists.map(c=>listHtml(c).html).join("")
    +`<button class="newlist" id="newList">+ Legg til en liste</button>`;
   $("board").scrollLeft=sl;
   for(const l of document.querySelectorAll(".list[data-cat]")){const c=l.querySelector(".cards");if(c&&tops[l.dataset.cat])c.scrollTop=tops[l.dataset.cat]}
@@ -278,7 +297,7 @@ ${all.length?"":`<button class="rml" data-a="rml">Fjern tom liste</button>`}</se
 function fillDialog(){
   const it=byId(open);if(!it){$("dlg").close();return}
   const a=document.activeElement;
-  if(a!==$("dT"))$("dT").value=it.t;
+  if(a!==$("dT")&&$("dT").value!==it.t){$("dT").value=it.t;autosize()}
   if(a!==$("dNote"))$("dNote").value=it.note;
   $("dCat").innerHTML=lists.map(c=>`<option${c===it.cat?" selected":""}>${esc(c)}</option>`).join("");
   $("dLabels").innerHTML=(it.crit?'<span class="lab c">Kritisk</span>':"")+(it.done?'<span class="lab d">Løst</span>':"");
@@ -290,7 +309,7 @@ function fillDialog(){
     $("dGal").innerHTML=m.map(x=>`<div class="gi" data-k="${esc(mkey(x))}">${x.src?(x.kind==="video"?`<video src="${esc(x.src)}" controls preload="metadata" playsinline title="${esc(x.name)}"></video>`:`<img src="${esc(x.src)}" alt="${esc(x.name)}" data-zoom>`):`<div class="ph">Laster ${x.kind==="video"?"video":"bilde"} …</div>`}<button class="rm" data-rm="${esc(mkey(x))}">Fjern</button></div>`).join("");
     for(const x of m)if(x.parts)showParts(x)}
   $("dInfo").textContent=(it.at?"Opprettet "+fmt(it.at):"")+(it.done&&it.doneAt?" · Løst "+fmt(it.doneAt):"")}
-function openCard(id){open=id;$("dConf").hidden=true;$("dStatus").textContent="";$("dGal").dataset.key="";fillDialog();if(!$("dlg").open)$("dlg").showModal();autosize()}
+function openCard(id){if(!byId(id)){toast("Kortet finnes ikke lenger.");render();return}open=id;$("dlg").scrollTop=0;$("dConf").hidden=true;$("dGal").dataset.key="\u0000";$("dGal").innerHTML="";showStatus();fillDialog();if(!$("dlg").open)$("dlg").showModal();autosize()}
 function autosize(){const t=$("dT");t.style.height="auto";t.style.height=t.scrollHeight+"px"}
 
 function toast(t,undo){$("toastT").textContent=t;$("undo").style.display=undo?"":"none";$("toast").classList.add("on");
@@ -304,69 +323,81 @@ $("board").addEventListener("click",e=>{
   const b=e.target.closest("[data-a]"),card=e.target.closest(".card"),list=e.target.closest(".list");
   if(!b){if(card)openCard(card.dataset.id);return}
   const a=b.dataset.a;
-  if(a==="tick"){e.stopPropagation();const it=byId(card.dataset.id);if(it)toggleDone(it)}
-  else if(a==="add"){composer=list.dataset.cat;focusComposer=true;render()}
-  else if(a==="addx"){composer=null;document.activeElement.blur();render()}
-  else if(a==="rml"){const c=list.dataset.cat;change((is,d)=>{d.lists=d.lists.filter(x=>x!==c)})}
+  if(a==="tick"){e.stopPropagation();const it=byId(card.dataset.id);if(!it)return;const was=it.done;toggleDone(it);
+    tickUndo={id:it.id,was};toast(was?"Kortet er åpnet igjen.":"Kortet er markert som løst.",true)}
+  else if(a==="add"){if(composer!==list.dataset.cat){composerText="";composerCrit=false}composer=list.dataset.cat;focusComposer=true;render()}
+  else if(a==="addx"){composer=null;composerText="";composerCrit=false;document.activeElement.blur();render()}
+  else if(a==="rml"){const c=list.dataset.cat;if(composer===c)composer=null;change((is,d)=>{d.lists=d.lists.filter(x=>x!==c)})}
   else if(a==="ren")renameList(list,b);
   else if(a==="addok"){const ta=list.querySelector(".cT"),t=ta.value.trim(),k=list.querySelector(".cK").checked,cat=list.dataset.cat;
     if(!t){ta.focus();return}
-    ta.value="";list.querySelector(".cK").checked=false;ta.focus();
+    ta.value="";list.querySelector(".cK").checked=false;composerText="";composerCrit=false;ta.focus();
     const id=newId(),now=Date.now();change(is=>{is[id]={t,note:"",cat,crit:k,done:false,doneAt:0,n:now,at:now,media:[]}})}});
+$("board").addEventListener("input",e=>{if(e.target.classList.contains("cT"))composerText=e.target.value;if(e.target.classList.contains("cK"))composerCrit=e.target.checked});
+$("board").addEventListener("change",e=>{if(e.target.classList.contains("cK"))composerCrit=e.target.checked});
 $("board").addEventListener("keydown",e=>{
   if(e.target.classList.contains("cT")){
     if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();e.target.closest(".comp").querySelector("[data-a=addok]").click()}
-    if(e.key==="Escape"){composer=null;e.target.blur();render()}return}
+    if(e.key==="Escape"){composer=null;composerText="";e.target.blur();render()}return}
   const card=e.target.closest(".card");
   if(card&&e.target===card&&(e.key==="Enter"||e.key===" ")){e.preventDefault();openCard(card.dataset.id)}});
-$("board").addEventListener("focusout",()=>setTimeout(()=>{const a=document.activeElement;if(pending&&!(a&&a.closest&&a.closest(".comp")))render()},0));
+$("board").addEventListener("focusout",()=>setTimeout(()=>{const a=document.activeElement;if(pending&&!(a&&a.closest&&(a.closest(".lt input")||a.closest(".newbox"))))render()},0));
 function renameList(list,b){
   const old=list.dataset.cat,inp=document.createElement("input");inp.value=old;inp.setAttribute("aria-label","Nytt navn på listen");
   b.closest("h2").replaceWith(inp);inp.focus();inp.select();let gone=false;
   const fin=ok=>{if(gone)return;gone=true;const v=inp.value.trim();inp.blur();
     if(ok&&v&&v!==old&&!lists.includes(v)){if(composer===old)composer=v;
       change((is,d)=>{d.lists=d.lists.map(x=>x===old?v:x);if(!d.lists.includes(v))d.lists.push(v);for(const k in is)if(is[k]&&is[k].cat===old)is[k].cat=v})}
-    else render()};
+    else{if(ok&&v&&v!==old&&lists.includes(v))toast("Det finnes allerede en liste som heter «"+v+"».");render()}};
   inp.addEventListener("keydown",e=>{if(e.key==="Enter")fin(true);if(e.key==="Escape")fin(false)});
   inp.addEventListener("blur",()=>fin(true))}
 function newListPrompt(){
   const btn=$("newList");if(!btn)return;
-  const box=document.createElement("div");box.className="list comp";box.style.padding="8px";
+  const box=document.createElement("div");box.className="list comp newbox";box.style.padding="8px";
   box.innerHTML='<input type="text" class="nl" placeholder="Navn på listen" aria-label="Navn på listen"><div class="row"><button class="btn pri" data-n="ok">Legg til liste</button><button class="x" data-n="x" aria-label="Avbryt">×</button></div>';
   btn.replaceWith(box);const inp=box.querySelector(".nl");inp.focus();
-  const done=ok=>{const v=inp.value.trim();inp.blur();
-    if(ok&&v&&!lists.includes(v)){composer=v;focusComposer=true;change((is,d)=>{if(!d.lists.includes(v))d.lists.push(v)})}else render()};
+  const done=ok=>{const v=inp.value.trim();if(document.activeElement)document.activeElement.blur();box.remove();
+    if(ok&&v&&lists.includes(v))toast("Det finnes allerede en liste som heter «"+v+"».");
+    if(ok&&v&&!lists.includes(v)){composer=v;composerText="";focusComposer=true;change((is,d)=>{if(!d.lists.includes(v))d.lists.push(v)})}else render()};
   box.addEventListener("click",e=>{const n=e.target.closest("[data-n]");if(n)done(n.dataset.n==="ok")});
   inp.addEventListener("keydown",e=>{if(e.key==="Enter")done(true);if(e.key==="Escape")done(false)})}
 /* drag cards between lists (desktop) */
 $("board").addEventListener("dragstart",e=>{const c=e.target.closest&&e.target.closest(".card");if(!c)return;dragId=c.dataset.id;c.classList.add("dragging");e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",dragId)});
-$("board").addEventListener("dragend",()=>{dragId=null;for(const x of document.querySelectorAll(".dragging,.over"))x.classList.remove("dragging","over")});
+document.addEventListener("dragend",()=>{dragId=null;for(const x of document.querySelectorAll(".dragging,.over"))x.classList.remove("dragging","over")});
 $("board").addEventListener("dragover",e=>{const l=e.target.closest(".list");if(!dragId||!l)return;e.preventDefault();for(const x of document.querySelectorAll(".over"))if(x!==l)x.classList.remove("over");l.classList.add("over")});
-$("board").addEventListener("drop",e=>{const l=e.target.closest(".list");if(!dragId||!l)return;e.preventDefault();const it=byId(dragId),cat=l.dataset.cat;if(it&&cat&&it.cat!==cat)upd(it.id,{cat})});
+$("board").addEventListener("drop",e=>{const l=e.target.closest(".list");if(!dragId||!l)return;e.preventDefault();const it=byId(dragId),cat=l.dataset.cat;dragId=null;for(const x of document.querySelectorAll(".over"))x.classList.remove("over");if(it&&cat&&it.cat!==cat)upd(it.id,{cat})});
 
 /* ---- dialog events ---- */
-$("dClose").addEventListener("click",()=>$("dlg").close());
+$("dClose").addEventListener("click",()=>{if(editT)saveTitle();if(editN)saveNote();$("dlg").close()});
 $("dlg").addEventListener("close",()=>{open=null});
 $("dlg").addEventListener("click",e=>{
   if(e.target===$("dlg")){$("dlg").close();return}
   const z=e.target.closest("img[data-zoom]");if(z){$("lbImg").src=z.src;$("lbImg").alt=z.alt;$("lb").showModal();return}
   const rm=e.target.closest("[data-rm]"),it=byId(open);
   if(rm&&it){const k=rm.dataset.rm,gone=media(it).find(x=>mkey(x)===k);
-    change(is=>{if(is[it.id])is[it.id].media=(is[it.id].media||[]).filter(x=>!(x&&(x.src===k||(Array.isArray(x.parts)&&x.parts[0]===k))))});
-    if(gone&&gone.parts)release(gone.parts);say("Vedlegg fjernet.")}});
+    if(!rm.classList.contains("sure")){rm.classList.add("sure");rm.textContent="Trykk igjen for å fjerne";setTimeout(()=>{if(rm.isConnected){rm.classList.remove("sure");rm.textContent="Fjern"}},4000);return}
+    change(is=>{if(is[it.id])is[it.id].media=(Array.isArray(is[it.id].media)?is[it.id].media:[]).filter(x=>!(x&&(x.src===k||x.uid===k||(Array.isArray(x.parts)&&x.parts.join(".")===k))))})
+    .then(ok=>{if(!ok)return;if(gone&&gone.parts)release(gone.parts);say("Vedlegg fjernet.",it.id)})}});
 $("dT").addEventListener("input",autosize);
 $("dT").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur()}});
-$("dT").addEventListener("blur",()=>{const it=byId(open),v=$("dT").value.trim();if(it&&v&&v!==it.t)upd(it.id,{t:v});else if(it)$("dT").value=it.t});
-$("dNote").addEventListener("blur",()=>{const it=byId(open),v=$("dNote").value.trim();if(it&&v!==it.note)upd(it.id,{note:v})});
+let editT=null,editN=null,startT="",startN="";
+$("dT").addEventListener("focus",()=>{editT=open;startT=$("dT").value.trim()});$("dNote").addEventListener("focus",()=>{editN=open;startN=$("dNote").value.trim()});
+function saveTitle(){const it=byId(editT||open),v=$("dT").value.trim(),moved=v!==startT;editT=null;startT=v;if(it&&v&&moved&&v!==it.t)upd(it.id,{t:v});else if(it&&it.id===open&&!v)$("dT").value=it.t}
+function saveNote(){const it=byId(editN||open),v=$("dNote").value.trim(),moved=v!==startN;editN=null;startN=v;if(it&&moved&&v!==it.note)upd(it.id,{note:v})}
+$("dT").addEventListener("blur",saveTitle);$("dNote").addEventListener("blur",saveNote);
+$("dlg").addEventListener("cancel",()=>{if(document.activeElement===$("dT"))saveTitle();if(document.activeElement===$("dNote"))saveNote()});
 $("dCat").addEventListener("change",()=>{const it=byId(open);if(it)upd(it.id,{cat:$("dCat").value})});
 $("dDone").addEventListener("click",()=>{const it=byId(open);if(it)toggleDone(it)});
 $("dCrit").addEventListener("click",()=>{const it=byId(open);if(it)upd(it.id,{crit:!it.crit})});
 $("dDel").addEventListener("click",()=>{$("dConf").hidden=false;$("dDelYes").focus()});
 $("dDelNo").addEventListener("click",()=>{$("dConf").hidden=true});
 $("dDelYes").addEventListener("click",()=>{
-  const id=open;if(!doc.issues[id])return;lastDel={id,data:JSON.parse(JSON.stringify(doc.issues[id]))};
-  $("dlg").close();change(is=>{delete is[id]});toast("Kort slettet.",true)});
-$("undo").addEventListener("click",()=>{if(!lastDel)return;const d=lastDel;lastDel=null;$("toast").classList.remove("on");change(is=>{is[d.id]=d.data})});
+  const id=open;if(!doc.issues[id])return;const mineDel={id,data:clone(doc.issues[id])};lastDel=mineDel;
+  tickUndo=null;$("dlg").close();change(is=>{if(is[id]){mineDel.data=clone(is[id]);delete is[id]}});toast("Kort slettet.",true);
+  const mine=lastDel;setTimeout(()=>{if(lastDel===mine){lastDel=null;const ps=media(mine.data).flatMap(x=>x.parts||[]);if(ps.length)release(ps)}},7500)});
+let tickUndo=null;
+$("undo").addEventListener("click",()=>{if(tickUndo){const u=tickUndo;tickUndo=null;$("toast").classList.remove("on");upd(u.id,{done:u.was,doneAt:u.was?Date.now():0});return}
+  if(!lastDel)return;const d=lastDel;lastDel=null;$("toast").classList.remove("on");change(is=>{if(!is[d.id])is[d.id]=clone(d.data)})});
 $("lb").addEventListener("click",()=>$("lb").close());
 
 /* ---- header ---- */
@@ -380,48 +411,66 @@ const localNote=BLOB?"":"Felles lagring er ikke satt opp ennå: endringer lagres
 fetchDoc().then(d=>{apply(d);note(localNote)}).catch(()=>note("Får ikke kontakt med lagringen. Prøv å laste siden på nytt."));
 /* ---- photos and videos: stored as base64 pieces in pre-made npoint documents listed in doc.pool ---- */
 const PART="https://api.npoint.io/",CHUNK=6*1024*1024,MAXV=100*1024*1024,cache=new Map();
-function say(t){if($("dlg").open)$("dStatus").textContent=t;else toast(t)}
+const status={};/* cardId -> {t, err} */
+function showStatus(){const st=open&&status[open];$("dStatus").textContent=st?st.t:"";$("dStatus").classList.toggle("err",!!(st&&st.err))}
+function say(t,cardId,err){cardId=cardId||open;if(cardId){status[cardId]={t,err:!!err};if(open===cardId){showStatus();return}}
+  const it=byId(cardId),msg=(it?"«"+it.t.slice(0,40)+"»: ":"")+t;
+  if($("dlg").open){$("dStatus").textContent=msg;$("dStatus").classList.toggle("err",!!err)}else toast(msg)}
+let uploading=0;window.addEventListener("beforeunload",e=>{if(uploading){e.preventDefault();e.returnValue=""}});
+const EXT={jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",gif:"image/gif",webp:"image/webp",heic:"image/heic",heif:"image/heif",mp4:"video/mp4",m4v:"video/mp4",mov:"video/quicktime",webm:"video/webm","3gp":"video/3gpp",mkv:"video/x-matroska"};
+const ftype=file=>file.type||EXT[(String(file.name||"").split(".").pop()||"").toLowerCase()]||"";
+async function postPart(id,body){for(let a=0;a<4;a++){try{const r=await fetch(PART+id,{method:"POST",headers:{"content-type":"application/json"},body});if(r.ok)return;if(r.status<500&&r.status!==429)throw new Error(r.status)}catch(e){if(a===3)throw e}
+  await new Promise(r=>setTimeout(r,1500*(a+1)))}throw new Error("retry")}
+const usedIds=d=>new Set(Object.values(d&&d.issues||{}).flatMap(x=>x&&Array.isArray(x.media)?x.media.flatMap(m=>m&&Array.isArray(m.parts)?m.parts:[]):[]));
 function claim(k){let got=[];queue=queue.then(async()=>{writing++;
-  try{const d=await fetchDoc();const pool=(Array.isArray(d.pool)?d.pool:[]).filter(okId);if(pool.length>=k){got=pool.slice(0,k);d.pool=pool.slice(k);await putDoc(d);apply(d)}}
-  catch(e){got=[]}finally{writing--}});
-  return queue.then(()=>got)}
-function release(ids){ids=ids.filter(okId);for(const id of ids){cache.delete(id);fetch(PART+id,{method:"POST",headers:{"content-type":"application/json"},body:"{}"}).catch(()=>{})}
-  change((is,d)=>{d.pool=(Array.isArray(d.pool)?d.pool:[]).concat(ids.filter(id=>!(d.pool||[]).includes(id)))})}
+  try{const d=await fetchValid(),used=usedIds(d);const pool=[...new Set((Array.isArray(d.pool)?d.pool:[]).filter(id=>okId(id)&&!used.has(id)))];
+    if(pool.length>=k){for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
+      got=pool.slice(0,k);d.pool=pool.slice(k);await putDoc(d);applyServer(d)}}
+  catch(e){got=null}finally{writing--}});
+  rev++;return queue.then(()=>got)}
+function release(ids){ids=ids.filter(okId);if(!ids.length)return;
+  change((is,d)=>{const used=usedIds(d),pool=Array.isArray(d.pool)?d.pool:[];d.pool=pool.concat(ids.filter(id=>!used.has(id)&&!pool.includes(id)))}).then(ok=>{
+    if(ok)for(const id of ids)if(!usedIds(doc).has(id))fetch(PART+id,{method:"POST",headers:{"content-type":"application/json"},body:"{}"}).catch(()=>{})})}
 const toB64=b=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(",")[1]||"");fr.onerror=rej;fr.readAsDataURL(b)});
 async function shrink(file){
   try{const bmp=await createImageBitmap(file,{imageOrientation:"from-image"});const sc=Math.min(1,1600/Math.max(bmp.width,bmp.height));
     const c=document.createElement("canvas");c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
     const b=await new Promise(r=>c.toBlob(r,"image/jpeg",0.82));return b&&b.size<file.size?b:file}catch(e){return file}}
 async function uploadFile(cardId,file){
-  const isVid=(file.type||"").startsWith("video");
-  if(!isVid&&!(file.type||"").startsWith("image")){say("Bare bilder og video kan legges ved.");return}
-  say("Forbereder "+(file.name||"fil")+" …");
+  const ft=ftype(file),isVid=ft.startsWith("video"),nm=file.name||(isVid?"video":"bilde");
+  if(!isVid&&!ft.startsWith("image")){say("«"+nm+"» er ikke et bilde eller en video, og ble ikke lagt ved.",cardId,true);return false}
+  say("Forbereder «"+nm+"» …",cardId);
   const blob=isVid?file:await shrink(file);
-  if(blob.size>MAXV){say("Videoen er for stor (maks 100 MB). Prøv et kortere klipp.");return}
+  if(!isVid&&blob===file&&/hei[cf]/.test(ft)){say("«"+nm+"» er et HEIC-bilde som denne nettleseren ikke kan lese. Velg «Mest kompatibel» under Kamera → Formater på iPhone, eller last opp fra en annen nettleser.",cardId,true);return false}
+  if(blob.size>MAXV){say("«"+nm+"» er "+Math.round(blob.size/1048576)+" MB. Filer kan være maks "+(MAXV/1048576)+" MB – for video, ta opp et kortere klipp.",cardId,true);return false}
   const n=Math.max(1,Math.ceil(blob.size/CHUNK)),ids=await claim(n);
-  if(ids.length<n){say("Lagringsplassen er full. Fjern noen vedlegg og prøv igjen.");return}
-  const type=safeType(blob.type||file.type,isVid);
-  try{for(let i=0;i<n;i++){say("Laster opp "+(file.name||"fil")+" … "+Math.round(i/n*100)+" %");
-      const d=await toB64(blob.slice(i*CHUNK,(i+1)*CHUNK));
-      const r=await fetch(PART+ids[i],{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type,i,n,d})});if(!r.ok)throw new Error(r.status)}
-    const entry={kind:isVid?"video":"img",name:String(file.name||"").slice(0,80),type,parts:ids,size:blob.size};
-    await change(is=>{if(is[cardId])is[cardId].media=(Array.isArray(is[cardId].media)?is[cardId].media:[]).concat(entry)});
-    say("Vedlegg lagt til.")}
-  catch(e){release(ids);say("Opplastingen feilet. Sjekk nettforbindelsen og prøv igjen.")}}
+  if(ids===null){say("Fikk ikke kontakt med lagringen. Sjekk nettforbindelsen og prøv igjen.",cardId,true);return false}
+  if(ids.length<n){say("Lagringsplassen er full ("+n+" plasser trengs). Fjern noen vedlegg og prøv igjen.",cardId,true);return false}
+  const type=safeType(blob===file?ft:blob.type,isVid),uid="m"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  try{for(let i=0;i<n;i++){say("Laster opp «"+nm+"» … "+Math.round(i/n*100)+" %. Ikke lukk siden.",cardId);
+      await postPart(ids[i],JSON.stringify({u:uid,type,i,n,d:await toB64(blob.slice(i*CHUNK,(i+1)*CHUNK))}))}
+    const entry={uid,kind:isVid?"video":"img",name:String(nm).slice(0,80),type,parts:ids,size:blob.size};
+    const ok=await change(is=>{const c=is[cardId];if(!c)return;const ms=Array.isArray(c.media)?c.media:[];if(!ms.some(x=>x&&x.uid===uid))c.media=ms.concat(entry)});
+    const there=doc&&doc.issues[cardId]&&media({media:doc.issues[cardId].media}).some(x=>x.uid===uid);
+    if(!ok||!there){release(ids);say(ok?"Kortet ble slettet før opplastingen var ferdig.":"Opplastingen av «"+nm+"» ble ikke lagret. Sjekk nettforbindelsen og prøv igjen.",cardId,true);return false}
+    say("«"+nm+"» er lagt til.",cardId);return true}
+  catch(e){release(ids);say("Opplastingen av «"+nm+"» feilet. Sjekk nettforbindelsen og prøv igjen.",cardId,true);return false}}
 function loadParts(m){const k=mkey(m);
   if(!cache.has(k))cache.set(k,(async()=>{const bl=[];
-    for(const id of m.parts){const r=await fetch(PART+id);if(!r.ok)throw new Error(r.status);const j=await r.json();if(!j||typeof j.d!=="string")throw new Error("tom");
+    for(const id of m.parts){const r=await fetch(PART+id,{cache:"no-store"});if(!r.ok)throw new Error(r.status);const j=await r.json();if(!j||typeof j.d!=="string")throw new Error("tom");
+      if(m.uid&&j.u&&j.u!==m.uid)throw new Error("feil innhold");
       bl.push(await (await fetch("data:application/octet-stream;base64,"+j.d)).blob())}
     return URL.createObjectURL(new Blob(bl,{type:safeType(m.type,m.kind==="video")}))})().catch(e=>{cache.delete(k);throw e}));
   return cache.get(k)}
-function showParts(m){const k=mkey(m);
-  loadParts(m).then(url=>{const box=[...$("dGal").querySelectorAll(".gi")].find(g=>g.dataset.k===k);const ph=box&&box.querySelector(".ph");if(!ph)return;
+function showParts(m){const k=mkey(m),forCard=open;
+  loadParts(m).then(url=>{if(open!==forCard)return;const box=[...$("dGal").querySelectorAll(".gi")].find(g=>g.dataset.k===k);const ph=box&&box.querySelector(".ph");if(!ph)return;
     const el=document.createElement(m.kind==="video"?"video":"img");el.src=url;
     if(m.kind==="video"){el.controls=true;el.preload="metadata";el.setAttribute("playsinline","")}else{el.alt=m.name||"";el.dataset.zoom=""}
-    ph.replaceWith(el)}).catch(()=>{const box=[...$("dGal").querySelectorAll(".gi")].find(g=>g.dataset.k===k);const ph=box&&box.querySelector(".ph");if(ph)ph.textContent="Kunne ikke laste vedlegget."})}
+    ph.replaceWith(el)}).catch(()=>{if(open!==forCard)return;const box=[...$("dGal").querySelectorAll(".gi")].find(g=>g.dataset.k===k);const ph=box&&box.querySelector(".ph");if(ph)ph.textContent="Kunne ikke laste vedlegget."})}
 $("dAtt").addEventListener("click",()=>{$("fileIn").value="";$("fileIn").click()});
-$("fileIn").addEventListener("change",async()=>{const id=open,files=[...$("fileIn").files];$("dAtt").disabled=true;
-  try{for(const f of files)await uploadFile(id,f)}finally{$("dAtt").disabled=false}});
+$("fileIn").addEventListener("change",async()=>{const id=open,files=[...$("fileIn").files];if(!id||!files.length)return;uploading++;
+  let ok=0;try{for(const f of files)if(await uploadFile(id,f))ok++}finally{uploading--}
+  if(files.length>1){const st=status[id];say(ok+" av "+files.length+" filer lagt til."+(ok<files.length&&st&&st.err?" "+st.t:""),id,ok<files.length)}});
 
 /* keep the focused field and its buttons above the on-screen keyboard */
 function keepVisible(el){const box=el.closest(".comp")||el.closest(".dsec")||el;setTimeout(()=>box.scrollIntoView({block:"end",behavior:"smooth"}),250)}
@@ -429,7 +478,7 @@ const vv=window.visualViewport;
 function syncVV(){if(!vv)return;const r=document.documentElement.style;r.setProperty("--vvh",vv.height+"px");r.setProperty("--vvt",vv.offsetTop+"px")}
 if(vv){vv.addEventListener("resize",()=>{syncVV();const a=document.activeElement;if(a&&a.matches&&a.matches("textarea,input[type=text],.lt input"))keepVisible(a)});vv.addEventListener("scroll",syncVV);syncVV()}
 document.addEventListener("focusin",e=>{if(TOUCH&&e.target.matches&&e.target.matches("textarea,input[type=text]"))keepVisible(e.target)});
-$("dNoteSave").addEventListener("click",()=>{const it=byId(open),v=$("dNote").value.trim();if(it&&v!==it.note)upd(it.id,{note:v});$("dNote").blur();toast("Beskrivelse lagret.")});
+$("dNoteSave").addEventListener("click",()=>{editN=editN||open;saveNote();$("dNote").blur();say("Beskrivelse lagret.")});
 setInterval(poll,8000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll()});
 }
