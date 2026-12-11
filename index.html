@@ -178,9 +178,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <script>
 {
-/* Shared storage: one JSON document at jsonblob.com. Empty BLOB = local test mode (localStorage, seeded from seed.json). */
-const BLOB="";
-const API="https://jsonblob.com/api/jsonBlob/"+BLOB;
+/* Shared storage: one JSON document at npoint.io. Empty BLOB = local test mode (localStorage, seeded from seed.json). */
+const BLOB="a7249a2e610ba0a7906d";
+const API="https://api.npoint.io/"+BLOB;
 const LKEY="pakkesystem-local";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -200,10 +200,10 @@ const newId=()=>"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6
 async function fetchDoc(){
   if(!BLOB){let d=null;try{d=JSON.parse(localStorage.getItem(LKEY))}catch(e){}
     if(!d){d=await (await fetch("seed.json")).json();localStorage.setItem(LKEY,JSON.stringify(d))}return d}
-  const r=await fetch(API,{cache:"no-store",headers:{accept:"application/json"}});if(!r.ok)throw new Error(r.status);return r.json()}
+  const r=await fetch(API,{cache:"no-store"});if(!r.ok)throw new Error(r.status);return r.json()}
 async function putDoc(d){
   if(!BLOB){localStorage.setItem(LKEY,JSON.stringify(d));return}
-  const r=await fetch(API,{method:"PUT",headers:{"content-type":"application/json",accept:"application/json"},body:JSON.stringify(d)});if(!r.ok)throw new Error(r.status)}
+  const r=await fetch(API,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(d)});if(!r.ok)throw new Error(r.status)}
 function apply(d){
   if(!d||typeof d!=="object")return;doc=d;if(!d.issues||typeof d.issues!=="object")d.issues={};if(!Array.isArray(d.lists))d.lists=[];
   items=Object.entries(d.issues).filter(([,x])=>x&&typeof x==="object").map(([id,x])=>({id,t:String(x.t||""),note:String(x.note||""),cat:String(x.cat||"Annet"),crit:!!x.crit,done:!!x.done,doneAt:Number(x.doneAt)||0,n:Number(x.n)||0,at:Number(x.at)||0,media:x.media}));
