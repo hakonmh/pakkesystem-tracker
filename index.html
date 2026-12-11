@@ -108,6 +108,13 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 #toast.on{display:flex}#toast button{background:none;color:#fff;border:0;text-decoration:underline;min-height:40px;padding:0 10px;font-weight:600;cursor:pointer}
 @media(max-width:600px){h1{font-size:22px}.tools{margin-left:0;width:100%}header input[type=search]{flex:1;width:auto}
 .list,.newlist{flex-basis:86vw}.dg{grid-template-columns:minmax(0,1fr)}.side{padding-top:0;flex-direction:row;flex-wrap:wrap}.side h3{width:100%}}
+.nsave{margin-top:6px}
+@media(max-width:700px),(pointer:coarse){
+html,body{height:auto}body{display:block;overflow-x:hidden;overflow-y:auto}
+#board{overflow-y:visible;align-items:flex-start;padding-bottom:40px;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
+.list{max-height:none}.cards{overflow:visible}
+dialog#dlg{position:fixed;top:var(--vvt,0px);left:0;margin:0;width:100vw;max-width:100vw;height:var(--vvh,100dvh);max-height:var(--vvh,100dvh);border-radius:0;overflow-y:auto;overscroll-behavior:contain}
+.dg{padding-bottom:28px}.dg{grid-template-columns:minmax(0,1fr)}.side{order:-1;padding-top:0;flex-direction:row;flex-wrap:wrap}.side h3{width:100%}.gal img,.gal video{max-height:260px}}
 @media(prefers-reduced-motion:reduce){.prog i{transition:none}}
 </style>
 </head>
@@ -158,8 +165,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div class="dg">
 <div>
 <div class="dlabels" id="dLabels"></div>
-<h3>Beskrivelse</h3>
+<div class="dsec"><h3>Beskrivelse</h3>
 <textarea id="dNote" placeholder="Legg til detaljer eller forslag …"></textarea>
+<div><button class="btn nsave" id="dNoteSave">Lagre beskrivelse</button></div></div>
 <h3 id="dMediaH">Vedlegg</h3>
 <div class="gal" id="dGal"></div>
 <div class="dinfo" id="dInfo"></div>
@@ -182,6 +190,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const BLOB="a7249a2e610ba0a7906d";
 const API="https://api.npoint.io/"+BLOB;
 const LKEY="pakkesystem-local";
+const TOUCH=matchMedia("(pointer:coarse)").matches;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const CHK='<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.6"><path d="M3 8.5l3.2 3L13 4.5"/></svg>';
@@ -189,7 +198,7 @@ const I_NOTE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const I_CLIP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11l-8.5 8.5a5 5 0 01-7-7L13 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L14 7"/></svg>';
 const I_VID='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
 
-let doc=null,items=[],lists=[],filter="open",onlyCrit=false,q="",open=null,composer=null,lastDel=null,toastTimer=0,dragId=null,pending=false,queue=Promise.resolve(),writing=0;
+let focusComposer=false,doc=null,items=[],lists=[],filter="open",onlyCrit=false,q="",open=null,composer=null,lastDel=null,toastTimer=0,dragId=null,pending=false,queue=Promise.resolve(),writing=0;
 const note=t=>{$("note").textContent=t||""};
 const byId=id=>items.find(i=>i.id===id);
 const media=it=>(Array.isArray(it.media)?it.media:[]).filter(m=>m&&typeof m.src==="string"&&/^media\/[\w.-]+$/.test(m.src));
@@ -204,8 +213,9 @@ async function fetchDoc(){
 async function putDoc(d){
   if(!BLOB){localStorage.setItem(LKEY,JSON.stringify(d));return}
   const r=await fetch(API,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(d)});if(!r.ok)throw new Error(r.status)}
+let lastJson="";
 function apply(d){
-  if(!d||typeof d!=="object")return;doc=d;if(!d.issues||typeof d.issues!=="object")d.issues={};if(!Array.isArray(d.lists))d.lists=[];
+  if(!d||typeof d!=="object")return;const js=JSON.stringify(d);if(js===lastJson&&doc)return;lastJson=js;doc=d;if(!d.issues||typeof d.issues!=="object")d.issues={};if(!Array.isArray(d.lists))d.lists=[];
   items=Object.entries(d.issues).filter(([,x])=>x&&typeof x==="object").map(([id,x])=>({id,t:String(x.t||""),note:String(x.note||""),cat:String(x.cat||"Annet"),crit:!!x.crit,done:!!x.done,doneAt:Number(x.doneAt)||0,n:Number(x.n)||0,at:Number(x.at)||0,media:x.media}));
   lists=[...new Set(d.lists.map(String).concat(items.map(i=>i.cat)))];
   render()}
@@ -229,7 +239,7 @@ function visible(it){
 function cardHtml(it){
   const m=media(it),img=m.find(x=>x.kind!=="video"),vids=m.filter(x=>x.kind==="video").length;
   const meta=(it.note?`<span title="Har beskrivelse">${I_NOTE}</span>`:"")+(vids?`<span>${I_VID}${vids} video</span>`:"")+(m.length?`<span>${I_CLIP}${m.length}</span>`:"");
-  return `<li class="card${it.done?" done":""}" data-id="${esc(it.id)}" draggable="true" tabindex="0" role="button" aria-label="${esc(it.t)}">
+  return `<li class="card${it.done?" done":""}" data-id="${esc(it.id)}" draggable="${!TOUCH}" tabindex="0" role="button" aria-label="${esc(it.t)}">
 ${img?`<span class="cover" style="background-image:url('${esc(img.src)}')"></span>`:""}
 <div class="cb"><div class="labels">${it.crit?'<span class="lab c">Kritisk</span>':""}${it.done?'<span class="lab d">Løst</span>':""}</div>
 <div class="ct"><button class="tick" data-a="tick" aria-label="${it.done?"Marker som åpen":"Marker som løst"}">${CHK}</button><div class="tt">${esc(it.t)}</div></div>
@@ -243,7 +253,7 @@ function render(){
   $("sOpen").textContent=doc?op:"–";$("sCrit").textContent=doc?items.filter(i=>!i.done&&i.crit).length:"–";
   $("sDone").textContent=doc?`${dn}/${items.length}`:"–";$("sBar").style.width=items.length?dn/items.length*100+"%":"0";
   if(!doc)return;
-  const sl=$("board").scrollLeft;
+  const sl=$("board").scrollLeft,tops={};for(const l of document.querySelectorAll(".list[data-cat]")){const c=l.querySelector(".cards");if(c)tops[l.dataset.cat]=c.scrollTop}
   $("board").innerHTML=lists.map(c=>{
     const all=items.filter(i=>i.cat===c),vis=all.filter(visible).sort((x,y)=>(x.done-y.done)||(y.crit-x.crit)||(x.n-y.n));
     return `<section class="list" data-cat="${esc(c)}"><div class="lh">
@@ -254,7 +264,8 @@ ${composer===c?`<div class="comp"><textarea class="cT" rows="3" placeholder="Bes
 ${all.length?"":`<button class="rml" data-a="rml">Fjern tom liste</button>`}</section>`}).join("")
    +`<button class="newlist" id="newList">+ Legg til en liste</button>`;
   $("board").scrollLeft=sl;
-  if(composer){const t=$("board").querySelector(".cT");if(t)t.focus()}
+  for(const l of document.querySelectorAll(".list[data-cat]")){const c=l.querySelector(".cards");if(c&&tops[l.dataset.cat])c.scrollTop=tops[l.dataset.cat]}
+  if(composer&&focusComposer){focusComposer=false;const t=$("board").querySelector(".cT");if(t){t.focus({preventScroll:true});keepVisible(t)}}
   if(open)fillDialog()}
 
 /* ---- card dialog ---- */
@@ -287,7 +298,7 @@ $("board").addEventListener("click",e=>{
   if(!b){if(card)openCard(card.dataset.id);return}
   const a=b.dataset.a;
   if(a==="tick"){e.stopPropagation();const it=byId(card.dataset.id);if(it)toggleDone(it)}
-  else if(a==="add"){composer=list.dataset.cat;render()}
+  else if(a==="add"){composer=list.dataset.cat;focusComposer=true;render()}
   else if(a==="addx"){composer=null;document.activeElement.blur();render()}
   else if(a==="rml"){const c=list.dataset.cat;change((is,d)=>{d.lists=d.lists.filter(x=>x!==c)})}
   else if(a==="ren")renameList(list,b);
@@ -317,7 +328,7 @@ function newListPrompt(){
   box.innerHTML='<input type="text" class="nl" placeholder="Navn på listen" aria-label="Navn på listen"><div class="row"><button class="btn pri" data-n="ok">Legg til liste</button><button class="x" data-n="x" aria-label="Avbryt">×</button></div>';
   btn.replaceWith(box);const inp=box.querySelector(".nl");inp.focus();
   const done=ok=>{const v=inp.value.trim();inp.blur();
-    if(ok&&v&&!lists.includes(v)){composer=v;change((is,d)=>{if(!d.lists.includes(v))d.lists.push(v)})}else render()};
+    if(ok&&v&&!lists.includes(v)){composer=v;focusComposer=true;change((is,d)=>{if(!d.lists.includes(v))d.lists.push(v)})}else render()};
   box.addEventListener("click",e=>{const n=e.target.closest("[data-n]");if(n)done(n.dataset.n==="ok")});
   inp.addEventListener("keydown",e=>{if(e.key==="Enter")done(true);if(e.key==="Escape")done(false)})}
 /* drag cards between lists (desktop) */
@@ -358,6 +369,13 @@ $("more").addEventListener("click",()=>{const o=$("intro").classList.toggle("ope
 render();
 const localNote=BLOB?"":"Felles lagring er ikke satt opp ennå: endringer lagres bare i din egen nettleser og vises ikke for andre.";
 fetchDoc().then(d=>{apply(d);note(localNote)}).catch(()=>note("Får ikke kontakt med lagringen. Prøv å laste siden på nytt."));
+/* keep the focused field and its buttons above the on-screen keyboard */
+function keepVisible(el){const box=el.closest(".comp")||el.closest(".dsec")||el;setTimeout(()=>box.scrollIntoView({block:"end",behavior:"smooth"}),250)}
+const vv=window.visualViewport;
+function syncVV(){if(!vv)return;const r=document.documentElement.style;r.setProperty("--vvh",vv.height+"px");r.setProperty("--vvt",vv.offsetTop+"px")}
+if(vv){vv.addEventListener("resize",()=>{syncVV();const a=document.activeElement;if(a&&a.matches&&a.matches("textarea,input[type=text],.lt input"))keepVisible(a)});vv.addEventListener("scroll",syncVV);syncVV()}
+document.addEventListener("focusin",e=>{if(TOUCH&&e.target.matches&&e.target.matches("textarea,input[type=text]"))keepVisible(e.target)});
+$("dNoteSave").addEventListener("click",()=>{const it=byId(open),v=$("dNote").value.trim();if(it&&v!==it.note)upd(it.id,{note:v});$("dNote").blur();toast("Beskrivelse lagret.")});
 setInterval(poll,8000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll()});
 }
