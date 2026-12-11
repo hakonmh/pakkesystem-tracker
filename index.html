@@ -130,8 +130,8 @@ dialog#dlg{position:fixed;top:var(--vvt,0px);left:0;margin:0;width:100vw;max-wid
 <div class="prog" title="Andel løst"><i id="sBar"></i></div>
 <div class="tools">
 <div class="seg" role="group" aria-label="Vis">
-<button class="hb" data-f="open" aria-pressed="true">Åpne</button>
-<button class="hb" data-f="all" aria-pressed="false">Alle</button>
+<button class="hb" data-f="open" aria-pressed="false">Åpne</button>
+<button class="hb" data-f="all" aria-pressed="true">Alle</button>
 <button class="hb" data-f="done" aria-pressed="false">Løst</button>
 </div>
 <button class="hb cr" id="onlyCrit" aria-pressed="false">Kun kritiske</button>
@@ -203,7 +203,7 @@ const I_NOTE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const I_CLIP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11l-8.5 8.5a5 5 0 01-7-7L13 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L14 7"/></svg>';
 const I_VID='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
 
-let composerText="",composerCrit=false,focusComposer=false,doc=null,items=[],lists=[],filter="open",onlyCrit=false,q="",open=null,composer=null,lastDel=null,toastTimer=0,dragId=null,pending=false,queue=Promise.resolve(),writing=0;
+let composerText="",composerCrit=false,focusComposer=false,doc=null,items=[],lists=[],filter="all",onlyCrit=false,q="",open=null,composer=null,lastDel=null,toastTimer=0,dragId=null,pending=false,queue=Promise.resolve(),writing=0;
 const note=t=>{$("note").textContent=t||""};
 const byId=id=>items.find(i=>i.id===id);
 const okId=x=>typeof x==="string"&&/^[a-z0-9]{20}$/.test(x);
